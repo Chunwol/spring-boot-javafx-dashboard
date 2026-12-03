@@ -55,4 +55,17 @@ class AiActivityMonitorTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void namesTheBlockedProgramWhenTheServerSendsAnEmptyDomain(@TempDir Path directory) throws Exception {
+        Path lockState = directory.resolve("ai-lock-state.json");
+        AiActivityMonitor monitor = new AiActivityMonitor(new OkHttpClient(), new ObjectMapper(),
+                mock(AgentConfig.class), lockState, (clientPort, serverPort) -> false);
+
+        monitor.applyServerState(new ObjectMapper().readTree("""
+                {"activeAiLock":{"type":"LOCAL_AI_PROCESS","domain":"","processName":"Cursor","releaseRequested":false}}
+                """));
+
+        assertTrue(Files.readString(lockState).contains("\"reason\":\"Cursor\""));
+    }
 }

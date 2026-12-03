@@ -94,8 +94,10 @@ public class AiActivityMonitor {
         }
         JsonNode activeLock = heartbeatResponse.path("activeAiLock");
         boolean locked = activeLock.isObject() && !activeLock.path("releaseRequested").asBoolean(false);
-        String reason = activeLock.path("processName").asText(activeLock.path("type").asText(""));
-        if (activeLock.hasNonNull("domain")) reason = activeLock.path("domain").asText();
+        // 서버는 해당 없는 항목을 빈 문자열로 보내므로, 값이 있는 첫 항목을 감지 사유로 쓴다.
+        String reason = activeLock.path("domain").asText("");
+        if (reason.isBlank()) reason = activeLock.path("processName").asText("");
+        if (reason.isBlank()) reason = activeLock.path("type").asText("");
         writeLockState(locked, reason);
     }
 
