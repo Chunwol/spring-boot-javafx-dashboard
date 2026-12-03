@@ -123,6 +123,13 @@
                   Return="ignore"
                   Impersonate="no" />
 
+    <CustomAction Id="CA_RemoveAiHosts"
+                  Directory="TARGETDIR"
+                  ExeCommand="&quot;[SystemFolder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALLDIR]app\remove-ai-hosts-blocklist.ps1&quot; -StopAgent -InstallDir &quot;[INSTALLDIR]&quot;"
+                  Execute="deferred"
+                  Return="check"
+                  Impersonate="no" />
+
     <UIRef Id="JpUI"/>
 
     <InstallExecuteSequence>
@@ -151,6 +158,7 @@
 
       <Custom Action="CA_SetExe" After="CostFinalize">NOT Installed OR JP_UPGRADABLE_FOUND OR REINSTALL</Custom>
       <Custom Action="CA_PCAgentSetup" After="InstallFiles">NOT Installed OR JP_UPGRADABLE_FOUND OR REINSTALL</Custom>
+      <Custom Action="CA_RemoveAiHosts" Before="RemoveFiles">REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE</Custom>
     </InstallExecuteSequence>
 
     <InstallUISequence>

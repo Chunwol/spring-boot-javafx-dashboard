@@ -59,6 +59,7 @@ function Assert-StagedBundle {
         'agent.jar',
         'agent-watchdog.ps1',
         'ai-lock-ui.ps1',
+        'remove-ai-hosts-blocklist.ps1',
         'install-helper.ps1',
         'agent-bundle-updater.ps1',
         'jre\bin\java.exe',
@@ -164,7 +165,7 @@ function Backup-CurrentBundle {
     New-Item -ItemType Directory -Path (Join-Path $backupDir 'files') -Force | Out-Null
 
     if (Test-Path -LiteralPath $TargetJar) { Copy-Item -LiteralPath $TargetJar -Destination (Join-Path $backupDir 'files\agent.jar') -Force }
-    foreach ($name in @('agent-watchdog.ps1', 'ai-lock-ui.ps1', 'install-helper.ps1', 'agent-bundle-updater.ps1')) {
+    foreach ($name in @('agent-watchdog.ps1', 'ai-lock-ui.ps1', 'remove-ai-hosts-blocklist.ps1', 'install-helper.ps1', 'agent-bundle-updater.ps1')) {
         $source = Join-Path $InstallDir $name
         if (Test-Path -LiteralPath $source) { Copy-Item -LiteralPath $source -Destination (Join-Path $backupDir ('files\' + $name)) -Force }
     }
@@ -191,7 +192,7 @@ function Apply-NewBundle {
     Move-Item -LiteralPath $newVncDir -Destination $installedVnc -Force
 
     Copy-Item -LiteralPath (Join-Path $StageDir 'agent.jar') -Destination $TargetJar -Force
-    foreach ($name in @('agent-watchdog.ps1', 'ai-lock-ui.ps1', 'install-helper.ps1', 'agent-bundle-updater.ps1')) {
+    foreach ($name in @('agent-watchdog.ps1', 'ai-lock-ui.ps1', 'remove-ai-hosts-blocklist.ps1', 'install-helper.ps1', 'agent-bundle-updater.ps1')) {
         Copy-Item -LiteralPath (Join-Path $StageDir $name) -Destination (Join-Path $InstallDir $name) -Force
     }
 
@@ -239,7 +240,7 @@ function Restore-PreviousBundle {
     if (Test-Path -LiteralPath (Join-Path $backupDir 'vnc')) { Move-Item -LiteralPath (Join-Path $backupDir 'vnc') -Destination (Join-Path $InstallDir 'vnc') -Force }
     $oldJar = Join-Path $backupDir 'files\agent.jar'
     if (Test-Path -LiteralPath $oldJar) { Copy-Item -LiteralPath $oldJar -Destination $TargetJar -Force }
-    foreach ($name in @('agent-watchdog.ps1', 'ai-lock-ui.ps1', 'install-helper.ps1', 'agent-bundle-updater.ps1')) {
+    foreach ($name in @('agent-watchdog.ps1', 'ai-lock-ui.ps1', 'remove-ai-hosts-blocklist.ps1', 'install-helper.ps1', 'agent-bundle-updater.ps1')) {
         $old = Join-Path $backupDir ('files\' + $name)
         $installed = Join-Path $InstallDir $name
         if (Test-Path -LiteralPath $old) { Copy-Item -LiteralPath $old -Destination $installed -Force }

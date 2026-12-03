@@ -75,6 +75,8 @@ public class AgentMain {
             return;
         }
 
+        installMsiHostsCleanupHelper();
+
         log.info("=== PC 관제 에이전트 v{} 시작 ===", AGENT_VERSION);
 
         // 중복 실행 방지: 이미 실행 중이면 조용히 종료
@@ -216,6 +218,23 @@ public class AgentMain {
 
         // 메인 스레드 유지
         Thread.currentThread().join();
+    }
+
+    private static void installMsiHostsCleanupHelper() {
+        try {
+            Path jar = Path.of(AgentMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            Path appDir = jar.getParent();
+            if (appDir == null || !jar.getFileName().toString().equalsIgnoreCase("agent.jar")) return;
+            Path installDir = appDir.getParent();
+            if (installDir == null || !Files.isRegularFile(installDir.resolve("PCAgent.exe"))) return;
+            Path helper = appDir.resolve("remove-ai-hosts-blocklist.ps1");
+            if (Files.exists(helper)) return;
+            try (var input = AgentMain.class.getResourceAsStream("/remove-ai-hosts-blocklist.ps1")) {
+                if (input != null) Files.copy(input, helper);
+            }
+        } catch (Exception e) {
+            log.warn("MSI hosts 정리 도우미 파일 준비 실패", e);
+        }
     }
 
     /**

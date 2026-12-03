@@ -114,6 +114,8 @@ Copy-ReleaseFile $jarPath (Join-Path $manualDir 'agent.jar')
 Copy-ReleaseFile (Join-Path $PSScriptRoot 'agent-watchdog.ps1') (Join-Path $manualDir 'agent-watchdog.ps1')
 Copy-ReleaseFile (Join-Path $PSScriptRoot 'install-helper.ps1') (Join-Path $manualDir 'install-helper.ps1')
 Copy-ReleaseFile (Join-Path $PSScriptRoot 'agent-bundle-updater.ps1') (Join-Path $manualDir 'agent-bundle-updater.ps1')
+Copy-ReleaseFile (Join-Path $PSScriptRoot 'ai-lock-ui.ps1') (Join-Path $manualDir 'ai-lock-ui.ps1')
+Copy-ReleaseFile (Join-Path $PSScriptRoot 'remove-ai-hosts-blocklist.ps1') (Join-Path $manualDir 'remove-ai-hosts-blocklist.ps1')
 Copy-ReleaseFile (Join-Path $PSScriptRoot 'manual-install-cleanup.ps1') (Join-Path $manualDir 'manual-install-cleanup.ps1')
 Copy-ReleaseFile (Join-Path $PSScriptRoot 'install.bat') (Join-Path $manualDir 'install-agent.bat')
 Copy-ReleaseFile (Join-Path $PSScriptRoot 'uninstall.bat') (Join-Path $manualDir 'uninstall-agent.bat')
@@ -126,7 +128,7 @@ New-Item -ItemType Directory -Path $bundleDir -Force | Out-Null
 foreach ($name in @('jre', 'vnc')) {
     Copy-Item -LiteralPath (Join-Path $manualDir $name) -Destination $bundleDir -Recurse -Force
 }
-foreach ($name in @('agent.jar', 'agent-watchdog.ps1', 'install-helper.ps1', 'agent-bundle-updater.ps1')) {
+foreach ($name in @('agent.jar', 'agent-watchdog.ps1', 'ai-lock-ui.ps1', 'remove-ai-hosts-blocklist.ps1', 'install-helper.ps1', 'agent-bundle-updater.ps1')) {
     Copy-ReleaseFile (Join-Path $manualDir $name) (Join-Path $bundleDir $name)
 }
 Write-BundleManifest $bundleDir $jreVersion $vncVersion

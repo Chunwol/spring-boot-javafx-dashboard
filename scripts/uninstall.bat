@@ -31,7 +31,7 @@ if /I not "%CONFIRM%"=="Y" (
 )
 
 echo.
-echo [1/7] Removing scheduled task...
+echo [1/8] Removing scheduled task...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
     "try { Stop-ScheduledTask -TaskName 'PCAgentWatchdog' -ErrorAction SilentlyContinue } catch {};" ^
     "try { Stop-ScheduledTask -TaskName 'PCAgentAiLockUI' -ErrorAction SilentlyContinue } catch {};" ^
@@ -44,7 +44,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
     "try { Unregister-ScheduledTask -TaskPath '\PCAgent\' -TaskName 'Main' -Confirm:$false -ErrorAction SilentlyContinue } catch {};" ^
     "Write-Host '[OK] Scheduled task remove requested'"
 
-echo [2/7] Removing legacy Windows service if present...
+echo [2/8] Removing legacy Windows service if present...
 sc query "%OLD_SERVICE%" >nul 2>&1
 if not errorlevel 1 (
     sc stop "%OLD_SERVICE%" >nul 2>&1
@@ -55,7 +55,7 @@ if not errorlevel 1 (
     echo [INFO] Legacy service not found
 )
 
-echo [3/7] Stopping watchdog and agent processes...
+echo [3/8] Stopping watchdog and agent processes...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
     "$pcagentPath = '*Program Files\PCAgent*';" ^
     "Get-CimInstance Win32_Process -Filter \"Name = 'powershell.exe' OR Name = 'java.exe' OR Name = 'agent.exe'\" -ErrorAction SilentlyContinue |" ^
@@ -64,12 +64,33 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
     "Write-Host '[OK] Process stop requested'"
 timeout /T 3 /NOBREAK >nul
 
-echo [4/7] Removing firewall rules...
+echo [4/8] Removing PCAgent AI hosts entries...
+if exist "%~dp0remove-ai-hosts-blocklist.ps1" (
+    "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0remove-ai-hosts-blocklist.ps1"
+    if errorlevel 1 (
+        echo [ERROR] Could not safely remove PCAgent AI entries from the hosts file.
+        echo         No remaining files were removed. Resolve the hosts marker issue and retry.
+        pause
+        exit /b 1
+    )
+) else if exist "%INSTALL_DIR%\remove-ai-hosts-blocklist.ps1" (
+    "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%INSTALL_DIR%\remove-ai-hosts-blocklist.ps1"
+    if errorlevel 1 (
+        echo [ERROR] Could not safely remove PCAgent AI entries from the hosts file.
+        echo         No remaining files were removed. Resolve the hosts marker issue and retry.
+        pause
+        exit /b 1
+    )
+) else (
+    echo [INFO] AI hosts cleanup helper not present.
+)
+
+echo [5/8] Removing firewall rules...
 netsh advfirewall firewall delete rule name="PCAgent Outbound" >nul 2>&1
 netsh advfirewall firewall delete rule name="PCAgent Update Cache" >nul 2>&1
 echo [OK] Firewall rules removed if present
 
-echo [5/7] Removing install directory...
+echo [6/8] Removing install directory...
 if exist "%INSTALL_DIR%" (
     set "DELETED=0"
     for /L %%I in (1,1,5) do (
@@ -88,7 +109,7 @@ if exist "%INSTALL_DIR%" (
     echo [INFO] Install directory not found
 )
 
-echo [6/7] Removing AppData directory...
+echo [7/8] Removing AppData directory...
 if exist "%APPDATA_DIR%" (
     rmdir /S /Q "%APPDATA_DIR%" >nul 2>&1
     if exist "%APPDATA_DIR%" (
@@ -100,7 +121,7 @@ if exist "%APPDATA_DIR%" (
     echo [INFO] AppData directory not found
 )
 
-echo [7/7] Restoring power policy...
+echo [8/8] Restoring power policy...
 powercfg -change -standby-timeout-ac 30 >nul 2>&1
 powercfg -change -standby-timeout-dc 20 >nul 2>&1
 powercfg -change -hibernate-timeout-ac 0 >nul 2>&1

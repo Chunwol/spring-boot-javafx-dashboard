@@ -13,6 +13,10 @@ plugins {
 group = 'com.example'
 version = '1.1.71'
 
+tasks.named('processResources') {
+    from("${rootDir}/scripts/remove-ai-hosts-blocklist.ps1")
+}
+
 java {
     sourceCompatibility = JavaVersion.VERSION_25
     targetCompatibility = JavaVersion.VERSION_25
@@ -31,14 +35,14 @@ dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 
     // JSON 직렬화
-    implementation 'com.fasterxml.jackson.core:jackson-databind:2.17.1'
-    implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.17.1'
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.23.0'
+    implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.23.0'
 
     // SCMATE native API access without exposing its credential in process arguments
     implementation 'net.java.dev.jna:jna:5.19.1'
 
     // 로깅 (rolling file + 콘솔)
-    implementation 'ch.qos.logback:logback-classic:1.5.6'
+    implementation 'ch.qos.logback:logback-classic:1.6.6'
 
     // 테스트
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
@@ -101,7 +105,7 @@ def sha256File = { File source ->
 }
 
 def writeBundleManifest = { File bundleDir ->
-    def allowedRoots = ['agent.jar', 'agent-watchdog.ps1', 'ai-lock-ui.ps1', 'install-helper.ps1',
+    def allowedRoots = ['agent.jar', 'agent-watchdog.ps1', 'ai-lock-ui.ps1', 'remove-ai-hosts-blocklist.ps1', 'install-helper.ps1',
                         'agent-bundle-updater.ps1', 'jre/', 'vnc/']
     def files = fileTree(bundleDir).files
             .findAll { file ->
@@ -247,6 +251,7 @@ tasks.register('prepareManualInstallSet') {
             from("${rootDir}/scripts/uninstall.bat")
             from("${rootDir}/scripts/agent-watchdog.ps1")
             from("${rootDir}/scripts/ai-lock-ui.ps1")
+            from("${rootDir}/scripts/remove-ai-hosts-blocklist.ps1")
             from("${rootDir}/scripts/install-helper.ps1")
             from("${rootDir}/scripts/agent-bundle-updater.ps1")
             from("${rootDir}/scripts/manual-install-cleanup.ps1")
@@ -312,6 +317,7 @@ tasks.register('prepareFullUpdateBundle') {
         copy {
             from("${rootDir}/scripts/agent-watchdog.ps1")
             from("${rootDir}/scripts/ai-lock-ui.ps1")
+            from("${rootDir}/scripts/remove-ai-hosts-blocklist.ps1")
             from("${rootDir}/scripts/install-helper.ps1")
             from("${rootDir}/scripts/agent-bundle-updater.ps1")
             into bundleDir
@@ -373,6 +379,7 @@ tasks.register('jpackageMsi', Exec) {
         copy {
             from("${rootDir}/scripts/agent-watchdog.ps1")
             from("${rootDir}/scripts/ai-lock-ui.ps1")
+            from("${rootDir}/scripts/remove-ai-hosts-blocklist.ps1")
             into appInputDir
         }
 

@@ -47,11 +47,8 @@ update_env_value() {
     mv "$tmp" .env
 }
 
-if [ -n "${DEFAULT_ADMIN_USERNAME:-}" ] && [ -n "${DEFAULT_ADMIN_PASSWORD:-}" ]; then
-    update_env_value DEFAULT_ADMIN_USERNAME "$DEFAULT_ADMIN_USERNAME"
-    update_env_value DEFAULT_ADMIN_PASSWORD "$DEFAULT_ADMIN_PASSWORD"
-    update_env_value DEFAULT_ADMIN_SYNC_ON_STARTUP true
-fi
+# Production deployments must never synchronize or overwrite administrator credentials.
+update_env_value DEFAULT_ADMIN_SYNC_ON_STARTUP false
 
 ACTUAL_SHA=$(sha256sum "$UPLOAD" | awk '{print $1}')
 if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
