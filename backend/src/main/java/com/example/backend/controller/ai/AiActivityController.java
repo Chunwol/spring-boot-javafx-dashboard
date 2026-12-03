@@ -28,6 +28,26 @@ public class AiActivityController {
     private final ClassroomGroupRepository classroomGroupRepository;
     private final AuditService auditService;
 
+    /** 전체 강의실 기록. 권한 필터가 /api/v1/ai-activity/ 아래를 조회 권한으로 검사하므로 같은 경로 아래에 둔다. */
+    @GetMapping("/classrooms")
+    @PreAuthorize("isAuthenticated()")
+    public Page<AiActivityEvent> listAll(@RequestParam(defaultValue = "0") int page,
+                                         @RequestParam(defaultValue = "100") int size,
+                                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        PageRequest pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 500)));
+        if (from == null && to == null) return eventRepository.findAllByOrderByObservedAtDesc(pageable);
+        return eventRepository.findByObservedAtBetweenOrderByObservedAtDesc(startOf(from), endOf(to), pageable);
+    }
+
+    private static LocalDateTime startOf(LocalDate from) {
+        return from == null ? LocalDateTime.of(2000, 1, 1, 0, 0) : from.atStartOfDay();
+    }
+
+    private static LocalDateTime endOf(LocalDate to) {
+        return to == null ? LocalDateTime.now().plusDays(1) : to.plusDays(1).atStartOfDay().minusNanos(1);
+    }
+
     @GetMapping("/classrooms/{groupId}")
     @PreAuthorize("isAuthenticated()")
     public Page<AiActivityEvent> list(@PathVariable Long groupId,
@@ -37,9 +57,8 @@ public class AiActivityController {
                                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         PageRequest pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 500)));
         if (from == null && to == null) return eventRepository.findByGroupIdOrderByObservedAtDesc(groupId, pageable);
-        LocalDateTime start = from == null ? LocalDateTime.of(2000, 1, 1, 0, 0) : from.atStartOfDay();
-        LocalDateTime end = to == null ? LocalDateTime.now().plusDays(1) : to.plusDays(1).atStartOfDay().minusNanos(1);
-        return eventRepository.findByGroupIdAndObservedAtBetweenOrderByObservedAtDesc(groupId, start, end, pageable);
+        return eventRepository.findByGroupIdAndObservedAtBetweenOrderByObservedAtDesc(
+                groupId, startOf(from), endOf(to), pageable);
     }
 
     @PostMapping("/events")

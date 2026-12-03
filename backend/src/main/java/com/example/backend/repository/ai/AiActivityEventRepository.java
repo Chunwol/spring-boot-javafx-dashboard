@@ -13,6 +13,9 @@ import java.util.Optional;
 public interface AiActivityEventRepository extends JpaRepository<AiActivityEvent, Long> {
     Optional<AiActivityEvent> findByEventKey(String eventKey);
     Page<AiActivityEvent> findByGroupIdOrderByObservedAtDesc(Long groupId, Pageable pageable);
+    Page<AiActivityEvent> findAllByOrderByObservedAtDesc(Pageable pageable);
+    Page<AiActivityEvent> findByObservedAtBetweenOrderByObservedAtDesc(LocalDateTime from, LocalDateTime to,
+                                                                     Pageable pageable);
     Page<AiActivityEvent> findByGroupIdAndObservedAtBetweenOrderByObservedAtDesc(Long groupId, LocalDateTime from,
                                                                                LocalDateTime to, Pageable pageable);
 

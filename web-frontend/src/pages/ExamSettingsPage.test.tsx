@@ -99,6 +99,22 @@ describe('ExamSettingsPage', () => {
     })
   })
 
+  it('lists records from every classroom by default and can narrow to one', async () => {
+    mocks.events.mockResolvedValue([{
+      id: 1, eventKey: 'k', macAddress: 'AA', groupId: 315, eventType: 'BROWSER_AI_DOMAIN',
+      observedAt: '2026-12-04T06:00:00', hostname: '315-01', domain: 'chatgpt.com', lockActive: false,
+    }])
+    const user = userEvent.setup()
+    renderPage('/settings/exam?tab=events')
+
+    const row = (await screen.findByText('315-01')).closest('tr')!
+    expect(within(row).getByText('315호')).toBeInTheDocument()
+    expect(mocks.events).toHaveBeenLastCalledWith(null, { from: undefined, to: undefined })
+
+    await user.selectOptions(screen.getByRole('combobox', { name: '강의실 선택' }), '315호')
+    expect(mocks.events).toHaveBeenLastCalledWith(315, { from: undefined, to: undefined })
+  })
+
   it('shows read-only state without edit permission and hides records without view permission', async () => {
     mocks.permissions = new Set(['AI_LOCK_RELEASE'])
     renderPage()

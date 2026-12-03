@@ -6,8 +6,12 @@ import com.example.backend.repository.classroom.ClassroomGroupRepository;
 import com.example.backend.repository.pc.PcMasterRepository;
 import com.example.backend.service.audit.AuditService;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -16,6 +20,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class AiActivityControllerTest {
+
+    @Test
+    void listsEveryClassroomNewestFirst() {
+        AiActivityEventRepository events = mock(AiActivityEventRepository.class);
+        Page<AiActivityEvent> page = new PageImpl<>(List.of(new AiActivityEvent()));
+        when(events.findAllByOrderByObservedAtDesc(PageRequest.of(0, 500))).thenReturn(page);
+        AiActivityController controller = new AiActivityController(events, mock(PcMasterRepository.class),
+                mock(ClassroomGroupRepository.class), mock(AuditService.class));
+
+        assertThat(controller.listAll(0, 500, null, null)).isSameAs(page);
+    }
 
     @Test
     void anotherAgentsEventIsNotReturnedForAReusedKey() {

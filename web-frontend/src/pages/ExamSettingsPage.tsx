@@ -186,9 +186,8 @@ function ExamEventsTab() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const rooms = useQuery({ queryKey: ['exam', 'classrooms'], queryFn: examApi.classrooms })
-  const selectedId = groupId ?? rooms.data?.[0]?.groupId ?? null
   const range = useMemo(() => ({ from: from || undefined, to: to || undefined }), [from, to])
-  const events = useQuery({ queryKey: ['exam', 'events', selectedId, range], queryFn: () => aiActivityApi.events(selectedId!, range), enabled: selectedId != null, refetchInterval: 15_000 })
+  const events = useQuery({ queryKey: ['exam', 'events', groupId, range], queryFn: () => aiActivityApi.events(groupId, range), refetchInterval: 15_000 })
   const release = useMutation({
     mutationFn: aiActivityApi.release,
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['exam'] }); showToast('잠금 해제를 요청했습니다. PC가 다음 하트비트에서 해제합니다.') },
@@ -201,15 +200,16 @@ function ExamEventsTab() {
   return <>
     <div className="section-toolbar"><div><h2>감지 기록</h2><p>사이트 도메인·프로그램 이름과 검색 주소에 포함된 검색어만 기록합니다. 페이지 내용이나 AI에 입력한 질문은 수집하지 않습니다.</p></div>
       <div className="toolbar-actions">
-        <select value={selectedId ?? ''} onChange={(event) => setGroupId(Number(event.target.value))} aria-label="강의실 선택">{rooms.data?.map((room) => <option key={room.groupId} value={room.groupId}>{room.name}</option>)}</select>
+        <select value={groupId ?? ''} onChange={(event) => setGroupId(event.target.value ? Number(event.target.value) : null)} aria-label="강의실 선택"><option value="">전체 강의실</option>{rooms.data?.map((room) => <option key={room.groupId} value={room.groupId}>{room.name}</option>)}</select>
         <label className="toolbar-search"><CalendarDays size={16} /><input type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} aria-label="시작일" /></label>
         <label className="toolbar-search"><CalendarDays size={16} /><input type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} aria-label="종료일" /></label>
       </div>
     </div>
-    {events.isLoading ? <PageLoading /> : events.isError ? <PageError message={errorText(events.error, '감지 기록을 불러오지 못했습니다.')} onRetry={() => void events.refetch()} /> : !(events.data || []).length ? <EmptyState message="감지 기록이 없습니다." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>시각</th><th>PC</th><th>내용</th><th>검색어</th><th>상태</th><th aria-label="관리" /></tr></thead><tbody>{events.data?.map((event) => {
+    {events.isLoading ? <PageLoading /> : events.isError ? <PageError message={errorText(events.error, '감지 기록을 불러오지 못했습니다.')} onRetry={() => void events.refetch()} /> : !(events.data || []).length ? <EmptyState message="감지 기록이 없습니다." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>시각</th>{groupId == null && <th>강의실</th>}<th>PC</th><th>내용</th><th>검색어</th><th>상태</th><th aria-label="관리" /></tr></thead><tbody>{events.data?.map((event) => {
       const status = eventStatus(event)
       return <tr key={event.id}>
         <td>{formatDateTime(event.observedAt)}</td>
+        {groupId == null && <td>{rooms.data?.find((room) => room.groupId === event.groupId)?.name || '-'}</td>}
         <td><strong>{event.hostname || event.macAddress}</strong></td>
         <td>{eventReason(event)}</td>
         <td>{event.searchTerm || '-'}</td>

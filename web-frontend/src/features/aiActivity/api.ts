@@ -18,11 +18,12 @@ export interface AiActivityEvent {
 }
 
 export const aiActivityApi = {
-  events: async (groupId: number, range: { from?: string; to?: string } = {}): Promise<AiActivityEvent[]> => {
+  /** groupId가 null이면 전체 강의실 */
+  events: async (groupId: number | null, range: { from?: string; to?: string } = {}): Promise<AiActivityEvent[]> => {
     const params = new URLSearchParams({ size: '500' })
     if (range.from) params.set('from', range.from)
     if (range.to) params.set('to', range.to)
-    const result = await api.get<{ content?: AiActivityEvent[] } | AiActivityEvent[]>(`/ai-activity/classrooms/${groupId}?${params}`)
+    const result = await api.get<{ content?: AiActivityEvent[] } | AiActivityEvent[]>(`/ai-activity/classrooms${groupId == null ? '' : `/${groupId}`}?${params}`)
     return Array.isArray(result) ? result : result.content || []
   },
   release: (id: number) => api.post<AiActivityEvent>(`/ai-activity/${id}/release`, {}),
