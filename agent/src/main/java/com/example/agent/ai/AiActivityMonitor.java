@@ -132,12 +132,16 @@ public class AiActivityMonitor {
         if (!enabled || mac == null || !AiUrlPolicy.matchesDomain(host, blockedDomains)
                 || !fromBrowser.test(clientPort, serverPort)) return;
         long now = System.currentTimeMillis();
-        long recorded = lastAttemptAt.merge(host, now, (previous, current) ->
-                current - previous < REPEAT_ATTEMPT_MS ? previous : current);
-        if (recorded != now) return;
+        if (!firstInWindow(host, now)) return;
         String eventKey = sendEvent(mac, hostname, "BROWSER_AI_DOMAIN", host, null, now);
         flushPendingEvents();
         if (!pendingEvents.containsKey(eventKey)) writeLockState(true, host);
+    }
+
+    /** 같은 항목은 60초에 한 번만 기록한다. 한 프로그램이 여러 프로세스를 띄워도 기록은 하나다. */
+    boolean firstInWindow(String key, long now) {
+        return lastAttemptAt.merge(key, now, (previous, current) ->
+                current - previous < REPEAT_ATTEMPT_MS ? previous : current) == now;
     }
 
     private static boolean isBrowserConnection(int clientPort, int serverPort) {
@@ -203,6 +207,8 @@ public class AiActivityMonitor {
             for (var process : processes) {
                 try { ProcessHandle.of(process.getProcessID()).ifPresent(ProcessHandle::destroyForcibly); }
                 catch (Exception ignored) { }
+                if (!firstInWindow("process:" + process.getName().toLowerCase(Locale.ROOT),
+                        System.currentTimeMillis())) continue;
                 sendEvent(macAddress, hostname, "LOCAL_AI_PROCESS", process.getName(), null,
                         process.getStartTime() <= 0 ? System.currentTimeMillis() : process.getStartTime());
             }

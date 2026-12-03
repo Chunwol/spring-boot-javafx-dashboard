@@ -68,4 +68,15 @@ class AiActivityMonitorTest {
 
         assertTrue(Files.readString(lockState).contains("\"reason\":\"Cursor\""));
     }
+
+    @Test
+    void recordsOneEventPerProgramPerMinute(@TempDir Path directory) {
+        AiActivityMonitor monitor = new AiActivityMonitor(new OkHttpClient(), new ObjectMapper(),
+                mock(AgentConfig.class), directory.resolve("state.json"), (clientPort, serverPort) -> false);
+
+        assertTrue(monitor.firstInWindow("process:cursor", 1_000));
+        assertFalse(monitor.firstInWindow("process:cursor", 2_000));
+        assertTrue(monitor.firstInWindow("process:claude", 2_000));
+        assertTrue(monitor.firstInWindow("process:cursor", 61_000));
+    }
 }
