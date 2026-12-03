@@ -6,6 +6,8 @@ import com.example.backend.model.command.CommandQueue;
 import com.example.backend.model.pc.PcMaster;
 import com.example.backend.model.traffic.TrafficLog;
 import com.example.backend.repository.command.CommandQueueRepository;
+import com.example.backend.repository.ai.AiActivityEventRepository;
+import com.example.backend.repository.classroom.ClassroomGroupRepository;
 import com.example.backend.repository.pc.PcMasterRepository;
 import com.example.backend.repository.traffic.TrafficLogsRepository;
 import com.example.backend.service.audit.AuditService;
@@ -36,6 +38,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.lenient;
 
 @ExtendWith(MockitoExtension.class)
 class HeartbeatServiceTest {
@@ -80,6 +83,8 @@ class HeartbeatServiceTest {
     @Mock ClassroomResolutionService classroomResolutionService;
     @Mock TrafficLogsRepository trafficLogsRepository;
     @Mock CommandQueueRepository commandQueueRepository;
+    @Mock ClassroomGroupRepository classroomGroupRepository;
+    @Mock AiActivityEventRepository aiActivityEventRepository;
     @Mock AuditService auditService;
     @Mock FileDistributionOrchestrator fileDistributionOrchestrator;
     @Mock WebSocketService webSocketService;
@@ -91,6 +96,8 @@ class HeartbeatServiceTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(aiActivityEventRepository.findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(any()))
+                .thenReturn(List.of());
         ReflectionTestUtils.setField(heartbeatService, "heartbeatPersistIntervalSeconds", 30);
         ReflectionTestUtils.setField(heartbeatService, "trafficLogMinIntervalSeconds", 30);
         ReflectionTestUtils.setField(heartbeatService, "trafficSampleIntervalSeconds", 2);
@@ -204,8 +211,10 @@ class HeartbeatServiceTest {
         var response = heartbeatService.processHeartbeat(heartbeat);
 
         assertThat(response).isNotNull();
-        assertThat(response.get("taskId")).isEqualTo(99L);
-        assertThat(response.get("type")).isEqualTo("LIST_FILES");
+        assertThat(response.get("command")).isInstanceOf(Map.class);
+        Map<?, ?> command = (Map<?, ?>) response.get("command");
+        assertThat(command.get("taskId")).isEqualTo(99L);
+        assertThat(command.get("type")).isEqualTo("LIST_FILES");
         verify(commandQueueRepository).markDeliveredIfQueued(eq(99L), any(LocalDateTime.class));
     }
 
@@ -354,7 +363,7 @@ class HeartbeatServiceTest {
 
         var response = heartbeatService.processHeartbeat(heartbeat);
 
-        assertThat(response).isNull();
+        assertThat(response).containsEntry("aiPolicy", Map.of("enabled", false));
         verify(commandQueueRepository, never()).findNextDispatchCandidates(eq("AA:BB:CC:DD:EE:41"), any());
     }
 

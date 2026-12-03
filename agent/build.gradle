@@ -11,7 +11,7 @@ plugins {
 }
 
 group = 'com.example'
-version = '1.1.70'
+version = '1.1.71'
 
 java {
     sourceCompatibility = JavaVersion.VERSION_25
@@ -25,6 +25,7 @@ repositories {
 dependencies {
     // 하드웨어 정보 수집 (MAC, IP, 네트워크 트래픽)
     implementation 'com.github.oshi:oshi-core:6.4.13'
+    implementation 'org.xerial:sqlite-jdbc:3.50.3.0'
 
     // HTTP 클라이언트
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
@@ -100,7 +101,7 @@ def sha256File = { File source ->
 }
 
 def writeBundleManifest = { File bundleDir ->
-    def allowedRoots = ['agent.jar', 'agent-watchdog.ps1', 'install-helper.ps1',
+    def allowedRoots = ['agent.jar', 'agent-watchdog.ps1', 'ai-lock-ui.ps1', 'install-helper.ps1',
                         'agent-bundle-updater.ps1', 'jre/', 'vnc/']
     def files = fileTree(bundleDir).files
             .findAll { file ->
@@ -191,6 +192,7 @@ tasks.register('deployPackage', Zip) {
         include 'install.bat'
         include 'uninstall.bat'
         include 'agent-watchdog.ps1'
+        include 'ai-lock-ui.ps1'
         include 'install-helper.ps1'  // 작업 스케줄러 등록 (install.bat이 호출)
         into 'agent-package'
     }
@@ -244,6 +246,7 @@ tasks.register('prepareManualInstallSet') {
             from("${rootDir}/scripts/install.bat")
             from("${rootDir}/scripts/uninstall.bat")
             from("${rootDir}/scripts/agent-watchdog.ps1")
+            from("${rootDir}/scripts/ai-lock-ui.ps1")
             from("${rootDir}/scripts/install-helper.ps1")
             from("${rootDir}/scripts/agent-bundle-updater.ps1")
             from("${rootDir}/scripts/manual-install-cleanup.ps1")
@@ -308,6 +311,7 @@ tasks.register('prepareFullUpdateBundle') {
         }
         copy {
             from("${rootDir}/scripts/agent-watchdog.ps1")
+            from("${rootDir}/scripts/ai-lock-ui.ps1")
             from("${rootDir}/scripts/install-helper.ps1")
             from("${rootDir}/scripts/agent-bundle-updater.ps1")
             into bundleDir
@@ -368,6 +372,7 @@ tasks.register('jpackageMsi', Exec) {
         }
         copy {
             from("${rootDir}/scripts/agent-watchdog.ps1")
+            from("${rootDir}/scripts/ai-lock-ui.ps1")
             into appInputDir
         }
 

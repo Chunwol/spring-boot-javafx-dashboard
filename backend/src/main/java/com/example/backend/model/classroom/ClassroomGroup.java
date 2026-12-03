@@ -39,4 +39,8 @@ public class ClassroomGroup {
     @Schema(description = "생성 일시")
     @Column(name = "created_at")
     private String createdAt;
+
+    /** AI 사용 감지 및 차단 기능은 명시적으로 활성화하기 전까지 꺼 둔다. */
+    @Column(name = "ai_activity_enabled", nullable = false)
+    private boolean aiActivityEnabled;
 }

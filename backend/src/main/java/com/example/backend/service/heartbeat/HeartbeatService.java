@@ -5,6 +5,8 @@ import com.example.backend.dto.heartbeat.HeartbeatOfflineDto;
 import com.example.backend.model.command.CommandQueue;
 import com.example.backend.model.pc.PcMaster;
 import com.example.backend.model.traffic.TrafficLog;
+import com.example.backend.repository.ai.AiActivityEventRepository;
+import com.example.backend.repository.classroom.ClassroomGroupRepository;
 import com.example.backend.repository.command.CommandQueueRepository;
 import com.example.backend.repository.pc.PcMasterRepository;
 import com.example.backend.repository.traffic.TrafficLogsRepository;
@@ -77,6 +79,8 @@ public class HeartbeatService {
     private final OperationalMetricsService operationalMetricsService;
     private final TrafficLogFlushService trafficLogFlushService;
     private final ObjectMapper objectMapper;
+    private final ClassroomGroupRepository classroomGroupRepository;
+    private final AiActivityEventRepository aiActivityEventRepository;
 
     @Value("${app.heartbeat.persist-interval-seconds:30}")
     private int heartbeatPersistIntervalSeconds;
@@ -301,10 +305,32 @@ public class HeartbeatService {
         persistTrafficSamples(mac, heartbeat, now);
 
         // 대기 명령 꺼내기: QUEUED -> DELIVERED (CAS — long-poll과 race condition 방지)
-        if (!dispatchCommandOnHeartbeat) {
-            return null;
+        Map<String, Object> response = new HashMap<>();
+        aiActivityEventRepository.findByMacAddressAndReleaseRequestedAtIsNotNullAndAgentReleasedAtIsNullOrderByReleaseRequestedAtDesc(mac)
+                .forEach(event -> {
+                    event.setAgentReleasedAt(now);
+                    aiActivityEventRepository.save(event);
+                });
+        Optional<PcMaster> currentPc = pcMasterRepository.findById(mac);
+        if (currentPc.isPresent() && currentPc.get().getGroupId() != null) {
+            classroomGroupRepository.findById(currentPc.get().getGroupId()).ifPresent(group ->
+                    response.put("aiPolicy", Map.of("enabled", group.isAiActivityEnabled())));
+        } else {
+            response.put("aiPolicy", Map.of("enabled", false));
         }
-        return dispatchNextCommand(mac);
+        aiActivityEventRepository.findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(mac).stream()
+                    .findFirst().ifPresent(event -> response.put("activeAiLock", Map.of(
+                            "eventId", event.getId(), "eventKey", event.getEventKey(),
+                            "type", event.getEventType(), "observedAt", event.getObservedAt(),
+                            "hostname", event.getHostname() == null ? "" : event.getHostname(),
+                            "domain", event.getDomain() == null ? "" : event.getDomain(),
+                            "processName", event.getProcessName() == null ? "" : event.getProcessName(),
+                            "releaseRequested", event.getReleaseRequestedAt() != null)));
+        if (dispatchCommandOnHeartbeat) {
+            Map<String, Object> command = dispatchNextCommand(mac);
+            if (command != null) response.put("command", command);
+        }
+        return response;
     }
 
     /**

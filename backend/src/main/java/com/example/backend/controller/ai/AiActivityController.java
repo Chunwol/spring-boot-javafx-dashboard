@@ -1,0 +1,92 @@
+package com.example.backend.controller.ai;
+
+import com.example.backend.model.ai.AiActivityEvent;
+import com.example.backend.repository.ai.AiActivityEventRepository;
+import com.example.backend.repository.pc.PcMasterRepository;
+import com.example.backend.repository.classroom.ClassroomGroupRepository;
+import com.example.backend.service.audit.AuditService;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDateTime;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/ai-activity")
+@RequiredArgsConstructor
+public class AiActivityController {
+    private final AiActivityEventRepository eventRepository;
+    private final PcMasterRepository pcRepository;
+    private final ClassroomGroupRepository classroomGroupRepository;
+    private final AuditService auditService;
+
+    @GetMapping("/classrooms/{groupId}")
+    @PreAuthorize("isAuthenticated()")
+    public Page<AiActivityEvent> list(@PathVariable Long groupId,
+                                      @RequestParam(defaultValue = "0") int page,
+                                      @RequestParam(defaultValue = "100") int size) {
+        return eventRepository.findByGroupIdOrderByObservedAtDesc(groupId,
+                PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 500))));
+    }
+
+    @PostMapping("/events")
+    public ResponseEntity<AiActivityEvent> ingest(@RequestBody Map<String, Object> body,
+                                                   HttpServletRequest request) {
+        String mac = String.valueOf(request.getAttribute("agentMac") == null
+                ? "" : request.getAttribute("agentMac"));
+        String key = String.valueOf(body.getOrDefault("eventKey", ""));
+        if (mac.isBlank() || key.isBlank()) return ResponseEntity.badRequest().build();
+        return eventRepository.findByEventKey(key).map(ResponseEntity::ok).orElseGet(() -> {
+            var pc = pcRepository.findById(mac).orElse(null);
+            if (pc == null) return ResponseEntity.notFound().build();
+            var group = pc.getGroupId() == null ? null : classroomGroupRepository.findById(pc.getGroupId()).orElse(null);
+            if (group == null || !group.isAiActivityEnabled()) return ResponseEntity.status(403).build();
+            AiActivityEvent event = new AiActivityEvent();
+            event.setEventKey(key);
+            event.setMacAddress(mac);
+            event.setGroupId(pc.getGroupId());
+            event.setEventType(String.valueOf(body.getOrDefault("type", "AI_ACTIVITY")));
+            Object observedAt = body.get("observedAt");
+            try {
+                event.setObservedAt(observedAt == null ? LocalDateTime.now()
+                        : java.time.OffsetDateTime.parse(observedAt.toString()).toLocalDateTime());
+            } catch (java.time.format.DateTimeParseException ignored) {
+                event.setObservedAt(LocalDateTime.now());
+            }
+            event.setHostname(pc.getPcName());
+            event.setProcessName((String) body.get("processName"));
+            event.setDomain((String) body.get("domain"));
+            event.setSearchTerm((String) body.get("searchTerm"));
+            String eventType = event.getEventType();
+            event.setLockActive("BROWSER_AI_DOMAIN".equals(eventType) || "LOCAL_AI_PROCESS".equals(eventType));
+            return ResponseEntity.ok(eventRepository.save(event));
+        });
+    }
+
+    @PostMapping("/{id}/release")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<AiActivityEvent> release(@PathVariable Long id,
+                                                    Authentication authentication,
+                                                    HttpServletRequest request) {
+        return eventRepository.findById(id).map(event -> {
+            if (!event.isLockActive()) return ResponseEntity.ok(event);
+            LocalDateTime releasedAt = LocalDateTime.now();
+            for (AiActivityEvent activeEvent : eventRepository
+                    .findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(event.getMacAddress())) {
+                activeEvent.setReleaseRequestedBy(authentication.getName());
+                activeEvent.setReleaseRequestedAt(releasedAt);
+                activeEvent.setLockActive(false);
+                eventRepository.save(activeEvent);
+            }
+            auditService.log(authentication.getName(), "AI_LOCK_RELEASE_REQUESTED", "AI_ACTIVITY",
+                    String.valueOf(id), "{}", request.getRemoteAddr());
+            return ResponseEntity.ok(eventRepository.findById(id).orElse(event));
+        }).orElse(ResponseEntity.notFound().build());
+    }
+}

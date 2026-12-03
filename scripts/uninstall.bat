@@ -34,10 +34,12 @@ echo.
 echo [1/7] Removing scheduled task...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
     "try { Stop-ScheduledTask -TaskName 'PCAgentWatchdog' -ErrorAction SilentlyContinue } catch {};" ^
+    "try { Stop-ScheduledTask -TaskName 'PCAgentAiLockUI' -ErrorAction SilentlyContinue } catch {};" ^
     "try { Stop-ScheduledTask -TaskName 'PCAgent' -ErrorAction SilentlyContinue } catch {};" ^
     "try { Stop-ScheduledTask -TaskPath '\PCAgent\' -TaskName 'Main' -ErrorAction SilentlyContinue } catch {};" ^
     "Start-Sleep -Seconds 2;" ^
     "try { Unregister-ScheduledTask -TaskName 'PCAgentWatchdog' -Confirm:$false -ErrorAction SilentlyContinue } catch {};" ^
+    "try { Unregister-ScheduledTask -TaskName 'PCAgentAiLockUI' -Confirm:$false -ErrorAction SilentlyContinue } catch {};" ^
     "try { Unregister-ScheduledTask -TaskName 'PCAgent' -Confirm:$false -ErrorAction SilentlyContinue } catch {};" ^
     "try { Unregister-ScheduledTask -TaskPath '\PCAgent\' -TaskName 'Main' -Confirm:$false -ErrorAction SilentlyContinue } catch {};" ^
     "Write-Host '[OK] Scheduled task remove requested'"

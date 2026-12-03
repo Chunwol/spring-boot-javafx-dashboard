@@ -47,6 +47,7 @@ public class AgentMain {
     private static final long SERVER_RETRY_SLEEP_MS = 10_000L;
     private static final long SERVER_BACKOFF_MS = 30_000L;
     private static final String MAIN_AUTOSTART_TASK = "PCAgentWatchdog";
+    private static final String AI_LOCK_UI_TASK = "PCAgentAiLockUI";
     private static final String LEGACY_WATCHDOG_TASK = "\\PCAgent\\Main";
     // "PCAgent" 이름은 ASUS 계열 PC에서 Task Scheduler 충돌 → 마이그레이션 시 제거
     private static final String LEGACY_FLAT_TASK = "PCAgent";
@@ -463,6 +464,7 @@ public class AgentMain {
             boolean registered = registerAutostartWithPowerShell(normalizedLauncher, watchdogScript)
                     || registerAutostartWithSchtasks(normalizedLauncher, watchdogScript);
             if (registered) {
+                ensureAiLockUiTask(normalizedLauncher);
                 cleanupLegacyAutostartEntries();
                 if (watchdogScript != null) {
                     log.info("자동 시작 작업({}) 확인/등록 완료 (watchdog): task={}, launcher={}",
@@ -477,6 +479,7 @@ public class AgentMain {
             if (isSchtaskRegistered(MAIN_AUTOSTART_TASK)) {
                 boolean watchdogExpected = watchdogScript != null && !watchdogScript.isBlank();
                 if (verifyAutostartTask(watchdogExpected)) {
+                    ensureAiLockUiTask(launcher);
                     log.warn("자동 시작 재등록 실패 - 검증된 기존 작업 유지: {}", MAIN_AUTOSTART_TASK);
                     logAutostartTaskSummary();
                     return;
@@ -489,6 +492,39 @@ public class AgentMain {
         } catch (Exception e) {
             log.warn("자동 시작 등록 중 오류 (무시): {}", e.getMessage());
         }
+    }
+
+    private static void ensureAiLockUiTask(String launcher) {
+        if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return;
+        try {
+            Path installDir = Path.of(launcher).toAbsolutePath().normalize().getParent();
+            if (installDir == null) return;
+            Path[] candidates = { installDir.resolve("ai-lock-ui.ps1"), installDir.resolve("app").resolve("ai-lock-ui.ps1") };
+            Path uiScript = java.util.Arrays.stream(candidates).filter(Files::isRegularFile).findFirst().orElse(null);
+            if (uiScript == null || verifyAiLockUiTask()) return;
+            String command = "$ErrorActionPreference='Stop'; "
+                    + "Unregister-ScheduledTask -TaskName " + psSingleQuote(AI_LOCK_UI_TASK) + " -Confirm:$false -ErrorAction SilentlyContinue; "
+                    + "$ui = " + psSingleQuote(uiScript.toString()) + "; "
+                    + "$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(\"& '$ui' -StatePath 'C:\\ProgramData\\PCAgent\\ai-lock-state.json'\")); "
+                    + "$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument \"-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand $encoded\" -WorkingDirectory "
+                    + psSingleQuote(installDir.toString()) + "; "
+                    + "$trigger = New-ScheduledTaskTrigger -AtLogOn; "
+                    + "$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries; "
+                    + "$principal = New-ScheduledTaskPrincipal -GroupId 'S-1-5-4' -LogonType Group -RunLevel Limited; "
+                    + "Register-ScheduledTask -TaskName " + psSingleQuote(AI_LOCK_UI_TASK)
+                    + " -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null";
+            if (runPowerShellEncoded("Interactive AI lock UI task", command, 15)) verifyAiLockUiTask();
+        } catch (Exception e) {
+            log.warn("학생 로그인 세션 잠금 UI 작업 등록 실패: {}", e.getMessage());
+        }
+    }
+
+    private static boolean verifyAiLockUiTask() {
+        String script = "$task = Get-ScheduledTask -TaskName " + psSingleQuote(AI_LOCK_UI_TASK)
+                + " -ErrorAction SilentlyContinue; if (-not $task) { exit 1 }; "
+                + "if ($task.Principal.GroupId -ne 'S-1-5-4') { exit 1 }; "
+                + "if ((@($task.Triggers).Count) -lt 1) { exit 1 }; exit 0";
+        return runPowerShellEncoded("Interactive AI lock UI task verify", script, 10);
     }
 
     private static String resolveWatchdogScriptPath(String launcher) {

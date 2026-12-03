@@ -20,6 +20,7 @@ const BrokenPcsPage = lazy(() => import('../pages/BrokenPcsPage').then((module) 
 const NetworkPage = lazy(() => import('../pages/NetworkPage').then((module) => ({ default: module.NetworkPage })))
 const ReportsPage = lazy(() => import('../pages/ReportsPage').then((module) => ({ default: module.ReportsPage })))
 const FilesPage = lazy(() => import('../pages/FilesPage').then((module) => ({ default: module.FilesPage })))
+const AiActivityPage = lazy(() => import('../pages/AiActivityPage').then((module) => ({ default: module.AiActivityPage })))
 const ScriptLibraryPage = lazy(() => import('../pages/ScriptLibraryPage').then((module) => ({ default: module.ScriptLibraryPage })))
 const UsersPage = lazy(() => import('../pages/UsersPage').then((module) => ({ default: module.UsersPage })))
 const ClassroomSettingsPage = lazy(() => import('../pages/ClassroomSettingsPage').then((module) => ({ default: module.ClassroomSettingsPage })))
@@ -32,13 +33,21 @@ const permissionScreen = (permission: FeaturePermission, element: React.ReactNod
 function HomeRedirect() {
   const { hasPermission } = useAuth()
   const first = [
+    ['REMOTE_SCREEN_VIEW', '/pcs'], ['AI_ACTIVITY_VIEW', '/ai-activity'],
     ['CLASSROOM_VIEW', '/classrooms'], ['PC_VIEW', '/pcs'], ['COMMAND_VIEW', '/commands'],
     ['SCRIPT_LIBRARY_VIEW', '/script-library'], ['TOKEN_VIEW', '/tokens'], ['BROKEN_PC_VIEW', '/broken'],
     ['NETWORK_VIEW', '/network'], ['REPORT_VIEW', '/reports'], ['FILE_DISTRIBUTION_VIEW', '/files'],
-    ['CLASSROOM_SETTINGS_VIEW', '/settings/classrooms'], ['SYSTEM_SETTINGS_VIEW', '/settings/system'],
+    ['CLASSROOM_SETTINGS_VIEW', '/settings/classrooms'], ['AI_POLICY_EDIT', '/settings/classrooms'],
+    ['SYSTEM_SETTINGS_VIEW', '/settings/system'],
   ] as const
   const destination = first.find(([permission]) => hasPermission(permission))?.[1] || '/forbidden'
   return <Navigate to={destination} replace />
+}
+
+function ClassroomSettingsAccess() {
+  const { hasPermission } = useAuth()
+  if (!hasPermission('CLASSROOM_SETTINGS_VIEW') && !hasPermission('AI_POLICY_EDIT')) return <Navigate to="/forbidden" replace />
+  return screen(<ClassroomSettingsPage />)
 }
 
 export const router = createBrowserRouter([
@@ -65,9 +74,10 @@ export const router = createBrowserRouter([
         { path: '/network/:groupId', element: permissionScreen('NETWORK_VIEW', <NetworkPage />) },
         { path: '/reports', element: permissionScreen('REPORT_VIEW', <ReportsPage />) },
         { path: '/files', element: permissionScreen('FILE_DISTRIBUTION_VIEW', <FilesPage />) },
+        { path: '/ai-activity', element: permissionScreen('AI_ACTIVITY_VIEW', <AiActivityPage />) },
         { path: '/script-library', element: permissionScreen('SCRIPT_LIBRARY_VIEW', <ScriptLibraryPage />) },
         { path: '/settings', element: <Navigate to="/settings/classrooms" replace /> },
-        { path: '/settings/classrooms', element: permissionScreen('CLASSROOM_SETTINGS_VIEW', <ClassroomSettingsPage />) },
+        { path: '/settings/classrooms', element: <ClassroomSettingsAccess /> },
         { path: '/settings/ip-ranges', element: <Navigate to="/settings/classrooms?tab=ranges" replace /> },
         { path: '/settings/teacher-pcs', element: <Navigate to="/settings/classrooms?tab=teachers" replace /> },
         { path: '/settings/users', element: adminScreen(<UsersPage />) },

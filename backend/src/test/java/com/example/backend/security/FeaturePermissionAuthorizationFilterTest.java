@@ -75,6 +75,35 @@ class FeaturePermissionAuthorizationFilterTest {
         verify(chain).doFilter(request, response);
     }
 
+    @Test
+    void aiActivityPermissionCanLoadTheClassroomSelector() throws Exception {
+        authenticate("PERM_AI_ACTIVITY_VIEW");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/dashboard/classrooms");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+    }
+
+    @Test
+    void aiPolicyPermissionCanReadRoomsAndToggleTheirPolicy() throws Exception {
+        authenticate("PERM_AI_POLICY_EDIT");
+        MockHttpServletRequest roomsRequest = new MockHttpServletRequest("GET", "/api/v1/groups");
+        MockHttpServletResponse roomsResponse = new MockHttpServletResponse();
+        FilterChain roomsChain = mock(FilterChain.class);
+        filter.doFilter(roomsRequest, roomsResponse, roomsChain);
+        verify(roomsChain).doFilter(roomsRequest, roomsResponse);
+
+        MockHttpServletRequest policyRequest = new MockHttpServletRequest("PUT", "/api/v1/groups/4/ai-activity");
+        MockHttpServletResponse policyResponse = new MockHttpServletResponse();
+        FilterChain policyChain = mock(FilterChain.class);
+        filter.doFilter(policyRequest, policyResponse, policyChain);
+
+        verify(policyChain).doFilter(policyRequest, policyResponse);
+    }
+
     private void authenticate(String authority) {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 "operator", null, List.of(new SimpleGrantedAuthority(authority))));

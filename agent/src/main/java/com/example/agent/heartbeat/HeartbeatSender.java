@@ -2,6 +2,7 @@ package com.example.agent.heartbeat;
 
 import com.example.agent.command.CommandExecutor;
 import com.example.agent.command.PendingCommandResultStore;
+import com.example.agent.ai.AiActivityMonitor;
 import com.example.agent.config.AgentConfig;
 import com.example.agent.config.AgentConfigLoader;
 import com.example.agent.hardware.HardwareCollector;
@@ -48,6 +49,7 @@ public class HeartbeatSender {
     private final OkHttpClient httpClient;
     private final ObjectMapper mapper;
     private final CommandExecutor commandExecutor;
+    private final AiActivityMonitor aiActivityMonitor;
     // Process-session identity only. A changed value is not proof of an OS reboot.
     private final String agentSessionId;
     private final long systemBootTimeEpochSeconds;
@@ -84,6 +86,7 @@ public class HeartbeatSender {
         this.hardware = hardware;
         this.httpClient = httpClient;
         this.mapper = mapper;
+        this.aiActivityMonitor = new AiActivityMonitor(httpClient, mapper, config);
         this.agentSessionId = UUID.randomUUID().toString();
         this.systemBootTimeEpochSeconds = resolveSystemBootTimeEpochSeconds(new SystemInfo());
         this.agentVersion = resolveAgentVersion();
@@ -326,6 +329,8 @@ public class HeartbeatSender {
                 JsonNode node = heartbeatResponse.body.isBlank()
                         ? mapper.createObjectNode()
                         : mapper.readTree(heartbeatResponse.body);
+                aiActivityMonitor.applyServerState(node);
+                aiActivityMonitor.scan(effectiveMac, effectiveHostname);
                 JsonNode cmd = node.get("command");
                 if (cmd != null && !cmd.isNull()) {
                     long taskId = cmd.has("taskId") ? cmd.get("taskId").asLong() : 0;

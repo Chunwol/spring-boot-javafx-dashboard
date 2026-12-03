@@ -6,6 +6,7 @@ export interface ClassroomGroup {
   name: string
   description?: string | null
   createdAt?: string | null
+  aiActivityEnabled?: boolean
 }
 
 export interface IpRange {
@@ -31,6 +32,7 @@ export const classroomSettingsApi = {
   groups: async () => extractList(await api.get<ClassroomGroup[] | { content?: ClassroomGroup[] }>('/groups?page=0&size=200')),
   createGroup: (input: Pick<ClassroomGroup, 'name' | 'description'>) => api.post<ClassroomGroup>('/groups', input),
   updateGroup: (id: number, input: Pick<ClassroomGroup, 'name' | 'description'>) => api.put<ClassroomGroup>(`/groups/${id}`, input),
+  setAiActivityEnabled: (id: number, enabled: boolean) => api.put<ClassroomGroup>(`/groups/${id}/ai-activity`, { enabled }),
   deleteGroup: (id: number) => api.delete<void>(`/groups/${id}`),
   ipRanges: (groupId: number) => api.get<IpRange[]>(`/dashboard/classrooms/${groupId}/ip-ranges`),
   createIpRange: (groupId: number, input: Partial<IpRange>) => api.post<IpRange>(`/dashboard/classrooms/${groupId}/ip-ranges`, input),

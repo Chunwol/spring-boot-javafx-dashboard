@@ -69,9 +69,7 @@ public class HeartbeatController {
         // 의미 있는 이벤트(상태 변경, 그룹 재배정, 명령 실행)는 HeartbeatService에서 별도 로그.
 
         Map<String, Object> resp = new HashMap<>();
-        if (pendingCmd != null) {
-            resp.put("command", pendingCmd);
-        }
+        if (pendingCmd != null) resp.putAll(pendingCmd);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(resp);
     }
 

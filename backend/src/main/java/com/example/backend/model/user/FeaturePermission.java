@@ -53,7 +53,10 @@ public enum FeaturePermission {
     TEACHER_PC_EDIT,
     IP_RANGE_PC_CONTROL,
     SYSTEM_SETTINGS_VIEW,
-    ALERT_SETTINGS_EDIT;
+    ALERT_SETTINGS_EDIT,
+    AI_ACTIVITY_VIEW,
+    AI_LOCK_RELEASE,
+    AI_POLICY_EDIT;
 
     public String authority() {
         return "PERM_" + name();

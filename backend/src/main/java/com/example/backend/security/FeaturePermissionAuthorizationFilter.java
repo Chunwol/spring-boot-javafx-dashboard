@@ -44,6 +44,20 @@ public class FeaturePermissionAuthorizationFilter extends OncePerRequestFilter {
         String method = request.getMethod();
         if (path == null || !path.startsWith("/api/v1/")) return null;
 
+        if (path.startsWith("/api/v1/ai-activity/events")) {
+            return request.getAttribute("agentMac") != null ? null : any(FeaturePermission.AI_ACTIVITY_VIEW);
+        }
+
+        if (path.matches("/api/v1/groups/\\d+/ai-activity") && "PUT".equals(method)) {
+            return any(FeaturePermission.AI_POLICY_EDIT);
+        }
+
+        if (path.startsWith("/api/v1/ai-activity/")) {
+            return "POST".equals(method) && path.endsWith("/release")
+                    ? any(FeaturePermission.AI_LOCK_RELEASE)
+                    : any(FeaturePermission.AI_ACTIVITY_VIEW);
+        }
+
         if (path.startsWith("/api/v1/remote-control/")) return any(FeaturePermission.REMOTE_SCREEN_VIEW);
         if (path.startsWith("/api/v1/scmate/")) return any(
                 FeaturePermission.SCMATE_STATUS_VIEW, FeaturePermission.SCMATE_OPERATOR_MODE,
@@ -103,7 +117,9 @@ public class FeaturePermissionAuthorizationFilter extends OncePerRequestFilter {
                 || path.startsWith("/api/v1/dashboard/classrooms/traffic/summary")) return any(FeaturePermission.NETWORK_VIEW);
 
         if (path.startsWith("/api/v1/groups")) {
-            return "GET".equals(method) ? any(FeaturePermission.CLASSROOM_SETTINGS_VIEW) : any(FeaturePermission.CLASSROOM_EDIT);
+            return "GET".equals(method)
+                    ? any(FeaturePermission.CLASSROOM_SETTINGS_VIEW, FeaturePermission.AI_POLICY_EDIT)
+                    : any(FeaturePermission.CLASSROOM_EDIT);
         }
         if (path.startsWith("/api/v1/ip-ranges")) {
             return "GET".equals(method) ? any(FeaturePermission.CLASSROOM_SETTINGS_VIEW) : any(FeaturePermission.IP_RANGE_EDIT);
@@ -122,7 +138,8 @@ public class FeaturePermissionAuthorizationFilter extends OncePerRequestFilter {
 
         if (path.startsWith("/api/v1/dashboard/classrooms")) return any(
                 FeaturePermission.CLASSROOM_VIEW, FeaturePermission.NETWORK_VIEW, FeaturePermission.REPORT_VIEW,
-                FeaturePermission.FILE_DISTRIBUTION_VIEW, FeaturePermission.CLASSROOM_SETTINGS_VIEW);
+                FeaturePermission.FILE_DISTRIBUTION_VIEW, FeaturePermission.CLASSROOM_SETTINGS_VIEW,
+                FeaturePermission.AI_ACTIVITY_VIEW, FeaturePermission.AI_POLICY_EDIT);
         if (path.startsWith("/api/v1/dashboard/pcs")) return any(
                 FeaturePermission.CLASSROOM_VIEW, FeaturePermission.PC_VIEW, FeaturePermission.FILE_DISTRIBUTION_VIEW,
                 FeaturePermission.SCRIPT_LIBRARY_VIEW, FeaturePermission.BROKEN_PC_VIEW);

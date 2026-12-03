@@ -137,6 +137,17 @@ for %%F in (install-helper.ps1 agent-bundle-updater.ps1 bundle-manifest.json) do
         exit /b 1
     )
 )
+if not exist "%SCRIPT_DIR%\ai-lock-ui.ps1" (
+    echo [ERROR] ai-lock-ui.ps1 not found
+    pause
+    exit /b 1
+)
+copy /Y "%SCRIPT_DIR%\ai-lock-ui.ps1" "%INSTALL_DIR%\ai-lock-ui.ps1" >nul
+if errorlevel 1 (
+    echo [ERROR] Failed to copy ai-lock-ui.ps1
+    pause
+    exit /b 1
+)
 echo [OK] Update support files copied
 
 rem Copy the bundled UltraVNC files when present.
@@ -339,7 +350,7 @@ echo  PCAgent Manual Package Check
 echo  Package dir : %SCRIPT_DIR%
 echo ================================================================
 set "VERIFY_FAILED=0"
-for %%F in (agent.jar config.json agent-watchdog.ps1 install-helper.ps1 agent-bundle-updater.ps1 bundle-manifest.json manual-install-cleanup.ps1 .pcagent-manual-package jre\bin\java.exe jre\lib\modules vnc\winvnc.exe vnc\createpassword.exe) do (
+for %%F in (agent.jar config.json agent-watchdog.ps1 ai-lock-ui.ps1 install-helper.ps1 agent-bundle-updater.ps1 bundle-manifest.json manual-install-cleanup.ps1 .pcagent-manual-package jre\bin\java.exe jre\lib\modules vnc\winvnc.exe vnc\createpassword.exe) do (
     if not exist "%SCRIPT_DIR%\%%F" (
         echo [ERROR] Missing: %%F
         set "VERIFY_FAILED=1"
@@ -351,7 +362,7 @@ if "%VERIFY_FAILED%"=="1" (
     exit /b 1
 )
 
-"%PCAGENT_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; foreach($name in @('install-helper.ps1','manual-install-cleanup.ps1','agent-watchdog.ps1','agent-bundle-updater.ps1')){ $path=Join-Path $env:SCRIPT_DIR $name; [void][ScriptBlock]::Create([IO.File]::ReadAllText($path)) }; $manifest=Get-Content -LiteralPath (Join-Path $env:SCRIPT_DIR 'bundle-manifest.json') -Raw | ConvertFrom-Json; if([int]$manifest.schemaVersion -ne 1 -or [string]::IsNullOrWhiteSpace([string]$manifest.bundleVersion)){throw 'Invalid bundle manifest'}"
+"%PCAGENT_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; foreach($name in @('install-helper.ps1','manual-install-cleanup.ps1','agent-watchdog.ps1','ai-lock-ui.ps1','agent-bundle-updater.ps1')){ $path=Join-Path $env:SCRIPT_DIR $name; [void][ScriptBlock]::Create([IO.File]::ReadAllText($path)) }; $manifest=Get-Content -LiteralPath (Join-Path $env:SCRIPT_DIR 'bundle-manifest.json') -Raw | ConvertFrom-Json; if([int]$manifest.schemaVersion -ne 1 -or [string]::IsNullOrWhiteSpace([string]$manifest.bundleVersion)){throw 'Invalid bundle manifest'}"
 if errorlevel 1 (
     echo [ERROR] PowerShell script syntax check failed.
     endlocal
@@ -378,6 +389,8 @@ if errorlevel 1 goto verify_upgrade_copy_failed
 if not exist "%UPGRADE_TEST_DIR%\app\agent.jar" goto verify_upgrade_copy_failed
 if exist "%UPGRADE_TEST_DIR%\agent.jar" goto verify_upgrade_copy_failed
 copy /Y "%SCRIPT_DIR%\agent-watchdog.ps1" "%UPGRADE_TEST_DIR%\agent-watchdog.ps1" >nul
+if errorlevel 1 goto verify_upgrade_copy_failed
+copy /Y "%SCRIPT_DIR%\ai-lock-ui.ps1" "%UPGRADE_TEST_DIR%\ai-lock-ui.ps1" >nul
 if errorlevel 1 goto verify_upgrade_copy_failed
 "%PCAGENT_POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\install-helper.ps1" -InstallDir "%UPGRADE_TEST_DIR%" -ValidateFilesOnly
 if errorlevel 1 goto verify_upgrade_copy_failed

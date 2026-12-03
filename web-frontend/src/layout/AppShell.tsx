@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
+  Bot,
   AlertTriangle,
   BarChart3,
   ChevronDown,
@@ -39,10 +40,12 @@ const navigation: ReadonlyArray<NavigationItem> = [
   { to: '/network', label: '네트워크', icon: Network, permission: 'NETWORK_VIEW' },
   { to: '/reports', label: '보고서', icon: BarChart3, permission: 'REPORT_VIEW' },
   { to: '/files', label: '파일 배포', icon: FolderUp, permission: 'FILE_DISTRIBUTION_VIEW' },
+  { to: '/ai-activity', label: 'AI 감지 기록', icon: Bot, permission: 'AI_ACTIVITY_VIEW' },
 ]
 
 const settingsNavigation: ReadonlyArray<NavigationItem> = [
   { to: '/settings/classrooms', label: '강의실 설정', icon: School, permission: 'CLASSROOM_SETTINGS_VIEW' },
+  { to: '/settings/classrooms?tab=rooms', label: '강의실 AI 설정', icon: Bot, permission: 'AI_POLICY_EDIT' },
   { to: '/settings/users', label: '사용자 관리', icon: Users, adminOnly: true },
   { to: '/settings/system', label: '시스템 설정', icon: Settings, permission: 'SYSTEM_SETTINGS_VIEW' },
 ]

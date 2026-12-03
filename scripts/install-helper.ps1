@@ -15,6 +15,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $watchdogScript = Join-Path $InstallDir 'agent-watchdog.ps1'
+$aiLockUiScript = Join-Path $InstallDir 'ai-lock-ui.ps1'
 $agentJar = @(
     (Join-Path $InstallDir 'app\agent.jar'),
     (Join-Path $InstallDir 'agent.jar')
@@ -25,6 +26,9 @@ if (!(Test-Path $launcherPath)) {
 }
 if (!(Test-Path -LiteralPath $watchdogScript)) {
     throw "Watchdog script not found: $watchdogScript"
+}
+if (!(Test-Path -LiteralPath $aiLockUiScript)) {
+    throw "AI lock UI script not found: $aiLockUiScript"
 }
 if (!(Test-Path -LiteralPath $launcherPath) -and !$agentJar) {
     throw "PCAgent launcher or agent.jar not found in: $InstallDir"
@@ -39,11 +43,13 @@ try { Stop-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction Si
 try { Stop-ScheduledTask -TaskPath '\' -TaskName 'PCAgentWatchdog' -ErrorAction SilentlyContinue } catch {}
 try { Stop-ScheduledTask -TaskPath '\' -TaskName 'PCAgent' -ErrorAction SilentlyContinue } catch {}
 try { Stop-ScheduledTask -TaskPath '\PCAgent\' -TaskName 'Main' -ErrorAction SilentlyContinue } catch {}
+try { Stop-ScheduledTask -TaskPath '\' -TaskName 'PCAgentAiLockUI' -ErrorAction SilentlyContinue } catch {}
 Start-Sleep -Seconds 2  # 워치독 프로세스가 정상 종료될 시간 확보
 try { Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue } catch {}
 try { Unregister-ScheduledTask -TaskPath '\' -TaskName 'PCAgentWatchdog' -Confirm:$false -ErrorAction SilentlyContinue } catch {}
 try { Unregister-ScheduledTask -TaskPath '\' -TaskName 'PCAgent' -Confirm:$false -ErrorAction SilentlyContinue } catch {}
 try { Unregister-ScheduledTask -TaskPath '\PCAgent\' -TaskName 'Main' -Confirm:$false -ErrorAction SilentlyContinue } catch {}
+try { Unregister-ScheduledTask -TaskPath '\' -TaskName 'PCAgentAiLockUI' -Confirm:$false -ErrorAction SilentlyContinue } catch {}
 
 # 잔존 워치독/에이전트 프로세스 강제 종료 — 파일 잠금으로 인한 xcopy 실패 방지
 # 정확한 PCAgent 설치 경로만 매치 (다른 .ps1/.jar 무관 보호)
@@ -139,3 +145,30 @@ if ([string]$taskXml.Task.Settings.StartWhenAvailable -ine 'true') {
 }
 
 Write-Host "[OK] Scheduled task registered and verified: ${TaskPath}${TaskName}"
+
+# The system watchdog cannot display windows in session 0. Run a separate
+# per-interactive-session helper that reads only the ACL-protected lock state.
+$escapedUiScript = $aiLockUiScript -replace "'", "''"
+$uiCommand = "& '$escapedUiScript' -StatePath 'C:\ProgramData\PCAgent\ai-lock-state.json'"
+$encodedUiCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($uiCommand))
+$uiAction = New-ScheduledTaskAction -Execute 'powershell.exe' `
+    -Argument "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand $encodedUiCommand" `
+    -WorkingDirectory $InstallDir
+$uiTrigger = New-ScheduledTaskTrigger -AtLogOn
+$uiSettings = New-ScheduledTaskSettingsSet `
+    -ExecutionTimeLimit ([TimeSpan]::Zero) `
+    -MultipleInstances IgnoreNew `
+    -StartWhenAvailable `
+    -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries
+$uiPrincipal = New-ScheduledTaskPrincipal -GroupId 'S-1-5-4' -LogonType Group -RunLevel Limited
+$null = Register-ScheduledTask -TaskPath '\' -TaskName 'PCAgentAiLockUI' `
+    -Action $uiAction -Trigger $uiTrigger -Principal $uiPrincipal -Settings $uiSettings -Force
+$uiTask = Get-ScheduledTask -TaskPath '\' -TaskName 'PCAgentAiLockUI' -ErrorAction Stop
+if ($uiTask.Principal.GroupId -ne 'S-1-5-4') {
+    throw "AI lock UI task principal is not the interactive users group: $($uiTask.Principal.GroupId)"
+}
+try { Start-ScheduledTask -TaskPath '\' -TaskName 'PCAgentAiLockUI' -ErrorAction Stop } catch {
+    Write-Host "[INFO] UI helper will start at the next interactive logon."
+}
+Write-Host "[OK] Interactive AI lock UI task registered."

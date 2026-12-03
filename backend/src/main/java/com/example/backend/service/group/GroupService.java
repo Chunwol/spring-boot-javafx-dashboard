@@ -12,6 +12,7 @@ import com.example.backend.repository.pc.ClientPositionRepository;
 import com.example.backend.repository.pc.PcMasterRepository;
 import com.example.backend.service.classroom.ClassroomResolutionService;
 import com.example.backend.service.classroom.ClassroomValidationService;
+import com.example.backend.service.audit.AuditService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +42,7 @@ public class GroupService {
     private final CommandQueueRepository commandQueueRepository;
     private final ClassroomResolutionService classroomResolutionService;
     private final ClassroomValidationService classroomValidationService;
+    private final AuditService auditService;
 
     public Page<ClassroomGroup> findAll(int page, int size) {
         return groupRepository.findAll(PageRequest.of(page, size));
@@ -59,6 +61,20 @@ public class GroupService {
             existing.setName(g.getName());
             existing.setDescription(g.getDescription());
             return groupRepository.save(existing);
+        });
+    }
+
+    @Transactional
+    public Optional<ClassroomGroup> setAiActivityEnabled(Long id, boolean enabled, String actor, String ipAddress) {
+        return groupRepository.findById(id).map(group -> {
+            boolean previous = group.isAiActivityEnabled();
+            group.setAiActivityEnabled(enabled);
+            ClassroomGroup saved = groupRepository.save(group);
+            if (previous != enabled) {
+                auditService.log(actor, "AI_ACTIVITY_POLICY_CHANGED", "CLASSROOM", String.valueOf(id),
+                        "{\"enabled\":" + enabled + "}", ipAddress);
+            }
+            return saved;
         });
     }
 

@@ -3,6 +3,10 @@ package com.example.backend;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.backend.model.user.User;
+import com.example.backend.model.classroom.ClassroomGroup;
+import com.example.backend.model.pc.PcMaster;
+import com.example.backend.repository.classroom.ClassroomGroupRepository;
+import com.example.backend.repository.pc.PcMasterRepository;
 import com.example.backend.repository.user.UserRepository;
 import com.example.backend.service.audit.AuditService;
 import org.junit.jupiter.api.AfterAll;
@@ -70,6 +74,12 @@ class ApiSmokeIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
+    private ClassroomGroupRepository classroomGroupRepository;
+
+    @Autowired
+    private PcMasterRepository pcMasterRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -102,6 +112,84 @@ class ApiSmokeIntegrationTest {
         safeDelete(Path.of(SMOKE_DB_PATH + "-wal"));
         safeDelete(Path.of(SMOKE_DB_PATH + "-shm"));
         deleteRecursively(SMOKE_UPLOAD_DIR);
+    }
+
+    @Test
+    void smoke_aiActivityPolicyStoresAndReleasesEvents() throws Exception {
+        String adminToken = loginAndGetBearerToken();
+        String suffix = Long.toHexString(System.nanoTime()).substring(0, 4).toUpperCase();
+        String mac = "AA:BB:CC:DD:" + suffix.substring(0, 2) + ":" + suffix.substring(2, 4);
+        String host = "SMOKE-AI-" + suffix;
+        String agentToken = registerAgentAndGetToken(mac, host, "192.168.88.99", "smoke-1.0");
+
+        ClassroomGroup group = new ClassroomGroup();
+        group.setName("AI-SMOKE-" + suffix);
+        group.setDescription("Temporary AI activity integration test group");
+        group = classroomGroupRepository.save(group);
+
+        PcMaster pc = pcMasterRepository.findById(mac).orElseThrow();
+        pc.setGroupId(group.getId());
+        pcMasterRepository.save(pc);
+
+        ResponseEntity<String> enabled = restTemplate.exchange(
+                baseUrl() + "/groups/" + group.getId() + "/ai-activity",
+                HttpMethod.PUT,
+                jsonBearerEntity(Map.of("enabled", true), adminToken),
+                String.class);
+        Assertions.assertEquals(200, enabled.getStatusCode().value());
+
+        String eventKey = "smoke-ai-domain-" + suffix;
+        Map<String, Object> domainEvent = Map.of(
+                "eventKey", eventKey,
+                "type", "BROWSER_AI_DOMAIN",
+                "domain", "chatgpt.com",
+                "observedAt", java.time.OffsetDateTime.now().toString());
+        ResponseEntity<String> created = restTemplate.postForEntity(
+                baseUrl() + "/ai-activity/events", jsonEntity(domainEvent, agentToken), String.class);
+        Assertions.assertEquals(200, created.getStatusCode().value());
+        Map<String, Object> createdBody = parseMap(created.getBody());
+        Assertions.assertEquals(Boolean.TRUE, createdBody.get("lockActive"));
+        long eventId = Long.parseLong(String.valueOf(createdBody.get("id")));
+
+        ResponseEntity<String> duplicate = restTemplate.postForEntity(
+                baseUrl() + "/ai-activity/events", jsonEntity(domainEvent, agentToken), String.class);
+        Assertions.assertEquals(eventId, Long.parseLong(String.valueOf(parseMap(duplicate.getBody()).get("id"))));
+        Assertions.assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM ai_activity_events WHERE event_key = ?", Integer.class, eventKey));
+
+        Map<String, Object> searchEvent = Map.of(
+                "eventKey", "smoke-ai-search-" + suffix,
+                "type", "SEARCH_QUERY",
+                "searchTerm", "test query",
+                "observedAt", java.time.OffsetDateTime.now().toString());
+        ResponseEntity<String> search = restTemplate.postForEntity(
+                baseUrl() + "/ai-activity/events", jsonEntity(searchEvent, agentToken), String.class);
+        Assertions.assertEquals(200, search.getStatusCode().value());
+        Assertions.assertEquals(Boolean.FALSE, parseMap(search.getBody()).get("lockActive"));
+
+        ResponseEntity<String> history = restTemplate.exchange(
+                baseUrl() + "/ai-activity/classrooms/" + group.getId(), HttpMethod.GET,
+                jsonBearerEntity(Map.of(), adminToken), String.class);
+        Assertions.assertEquals(200, history.getStatusCode().value());
+        Assertions.assertTrue(history.getBody().contains("test query"));
+
+        ResponseEntity<String> release = restTemplate.postForEntity(
+                baseUrl() + "/ai-activity/" + eventId + "/release", jsonBearerEntity(Map.of(), adminToken), String.class);
+        Assertions.assertEquals(200, release.getStatusCode().value());
+        Assertions.assertEquals(Boolean.FALSE, parseMap(release.getBody()).get("lockActive"));
+        Assertions.assertNotNull(parseMap(release.getBody()).get("releaseRequestedAt"));
+
+        Map<String, Object> disabledPolicy = Map.of("enabled", false);
+        restTemplate.exchange(baseUrl() + "/groups/" + group.getId() + "/ai-activity",
+                HttpMethod.PUT, jsonBearerEntity(disabledPolicy, adminToken), String.class);
+        try {
+            restTemplate.postForEntity(baseUrl() + "/ai-activity/events",
+                    jsonEntity(Map.of("eventKey", "smoke-ai-disabled-" + suffix,
+                            "type", "BROWSER_AI_DOMAIN"), agentToken), String.class);
+            Assertions.fail("비활성 강의실 이벤트가 저장되면 안 됩니다.");
+        } catch (HttpStatusCodeException ex) {
+            Assertions.assertEquals(403, ex.getStatusCode().value());
+        }
     }
 
     @Test
@@ -674,6 +762,13 @@ class ApiSmokeIntegrationTest {
         if (agentToken != null && !agentToken.isBlank()) {
             headers.set("X-Agent-Token", agentToken);
         }
+        return new HttpEntity<>(toJson(body), headers);
+    }
+
+    private HttpEntity<String> jsonBearerEntity(Map<String, Object> body, String bearerToken) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(bearerToken);
         return new HttpEntity<>(toJson(body), headers);
     }
 

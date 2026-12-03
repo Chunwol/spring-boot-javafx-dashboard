@@ -48,6 +48,9 @@ export type FeaturePermission =
   | 'IP_RANGE_PC_CONTROL'
   | 'SYSTEM_SETTINGS_VIEW'
   | 'ALERT_SETTINGS_EDIT'
+  | 'AI_ACTIVITY_VIEW'
+  | 'AI_LOCK_RELEASE'
+  | 'AI_POLICY_EDIT'
 
 export interface FeaturePermissionOption {
   value: FeaturePermission
@@ -70,6 +73,11 @@ export const FEATURE_PERMISSION_GROUPS: ReadonlyArray<FeaturePermissionGroup> = 
     { value: 'REBOOT', label: '재부팅', description: '선택 PC를 재부팅합니다.' },
     { value: 'SHUTDOWN', label: '종료', description: '선택 PC를 종료합니다.' },
     { value: 'AGENT_UPDATE', label: '에이전트 업데이트', description: '에이전트 JAR·번들 업데이트를 실행합니다.' },
+  ] },
+  { key: 'ai-activity', label: 'AI 사용 감지', options: [
+    { value: 'AI_ACTIVITY_VIEW', label: 'AI 감지 기록 조회', description: '강의실별 AI 감지·잠금 상태를 확인합니다.' },
+    { value: 'AI_LOCK_RELEASE', label: 'AI 잠금 해제', description: '감지된 PC의 잠금을 웹에서 해제합니다.' },
+    { value: 'AI_POLICY_EDIT', label: '강의실 AI 감지 설정', description: '강의실별 AI 감지 기능을 켜거나 끕니다.' },
   ] },
   { key: 'scmate', label: 'SCMATE 복구', options: [
     { value: 'SCMATE_STATUS_VIEW', label: '상세 상태 조회', description: 'SCMATE 모드와 복구 상태를 새로 조회합니다.' },

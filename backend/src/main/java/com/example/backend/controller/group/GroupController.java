@@ -11,9 +11,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 강의실(그룹) 관리 컨트롤러.
@@ -39,6 +42,22 @@ public class GroupController {
             @Parameter(description = "페이지 크기", example = "20")
             @RequestParam(defaultValue = "20") int size) {
         return groupService.findAll(page, size);
+    }
+
+    @PutMapping("/{id}/ai-activity")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_AI_POLICY_EDIT')")
+    @Operation(summary = "강의실 AI 감지 기능 활성화 변경")
+    public ResponseEntity<ClassroomGroup> setAiActivityEnabled(
+            @PathVariable Long id,
+            @RequestBody Map<String, Boolean> body,
+            Authentication authentication,
+            HttpServletRequest request) {
+        boolean enabled = Boolean.TRUE.equals(body.get("enabled"));
+        return groupService.setAiActivityEnabled(id, enabled,
+                        authentication == null ? "unknown" : authentication.getName(),
+                        request.getRemoteAddr())
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping
