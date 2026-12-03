@@ -10,10 +10,20 @@ $snapshotPath = Join-Path $examDir 'firewall-snapshot.json'
 $profileNames = @('Domain', 'Private', 'Public')
 
 function Protect-ExamDir {
+    # Standard users can create folders under ProgramData, so never follow a link or reuse a folder they own.
+    foreach ($path in @((Split-Path -Parent $examDir), $examDir)) {
+        $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { [IO.Directory]::Delete($path) }
+    }
+    if (Test-Path -LiteralPath $examDir) {
+        $owner = (Get-Item -LiteralPath $examDir -Force).GetAccessControl('Owner').GetOwner([Security.Principal.SecurityIdentifier]).Value
+        if ($owner -notin @('S-1-5-18', 'S-1-5-32-544')) {
+            Rename-Item -LiteralPath $examDir -NewName ('exam.untrusted-' + [guid]::NewGuid().ToString('N'))
+        }
+    }
     New-Item -ItemType Directory -Force -Path $examDir | Out-Null
-    # A standard user could pre-create this folder; take ownership and keep it SYSTEM/Administrators only.
-    & icacls.exe $examDir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
-    & icacls.exe $examDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /C /Q | Out-Null
+    & icacls.exe $examDir /setowner '*S-1-5-32-544' /L /C /Q | Out-Null
+    & icacls.exe $examDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /L /C /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'EXAM_DIR_ACL_FAILED' }
 }
 
@@ -29,8 +39,11 @@ function Get-Inventory {
         Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -ne '::1' } |
         ForEach-Object { ($_.IPAddress -replace '%.*$', '') + '/' + $_.PrefixLength })
     $scmate = @()
+    # Only installs under Program Files count: a student cannot put a program there to get it allowed.
+    $scmateRoot = '^(' + ((@($env:ProgramFiles, ${env:ProgramFiles(x86)}) | Where-Object { $_ } |
+        ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\\SCMATE[^\\]*\\'
     $ids = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
-        Where-Object { $_.ExecutablePath -match '\\SCMATE[^\\]*\\' } | ForEach-Object { [int]$_.ProcessId })
+        Where-Object { $_.ExecutablePath -match $scmateRoot } | ForEach-Object { [int]$_.ProcessId })
     if ($ids.Count -gt 0) {
         $scmate = @(Get-NetTCPConnection -ErrorAction SilentlyContinue |
             Where-Object { $ids -contains $_.OwningProcess -and $_.RemoteAddress -notin @('0.0.0.0', '::', '127.0.0.1', '::1') } |
