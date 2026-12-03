@@ -33,7 +33,7 @@ public class ExamPolicyService {
     public static final List<String> DEFAULT_PROCESSES = List.of(
             "ollama.exe", "lmstudio.exe", "lm studio.exe", "jan.exe", "anythingllm.exe");
     public static final String DEFAULT_WARNING_TITLE = "부정행위 감지되었습니다.";
-    public static final String DEFAULT_WARNING_MESSAGE = "학과 사무실로 문의해주세요.";
+    public static final String DEFAULT_WARNING_MESSAGE = "동양미래대학교 컴퓨터공학부 사무실로 문의해주세요.";
 
     static final int MAX_DOMAINS = 300;
     static final int MAX_PROCESSES = 200;

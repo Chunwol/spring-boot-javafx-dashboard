@@ -60,7 +60,7 @@ describe('ExamSettingsPage', () => {
     mocks.pcs.mockReset().mockResolvedValue([])
     mocks.policy.mockReset().mockResolvedValue({
       blockedDomains: ['chatgpt.com'], blockedProcesses: ['ollama.exe'], allowedAddresses: [],
-      warningTitle: '부정행위 감지되었습니다.', warningMessage: '학과 사무실로 문의해주세요.', version: 0,
+      warningTitle: '부정행위 감지되었습니다.', warningMessage: '동양미래대학교 컴퓨터공학부 사무실로 문의해주세요.', version: 0,
     })
     mocks.savePolicy.mockReset().mockResolvedValue({})
     mocks.events.mockReset().mockResolvedValue([])
@@ -95,7 +95,7 @@ describe('ExamSettingsPage', () => {
       blockedProcesses: ['ollama.exe'],
       allowedAddresses: ['10.20.0.15'],
       warningTitle: '부정행위 감지되었습니다.',
-      warningMessage: '학과 사무실로 문의해주세요.',
+      warningMessage: '동양미래대학교 컴퓨터공학부 사무실로 문의해주세요.',
     })
   })
 

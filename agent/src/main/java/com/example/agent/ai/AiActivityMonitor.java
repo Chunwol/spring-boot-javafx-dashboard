@@ -28,7 +28,7 @@ public class AiActivityMonitor {
     private static final List<String> DEFAULT_PROCESSES = List.of(
             "ollama.exe", "lmstudio.exe", "lm studio.exe", "jan.exe", "anythingllm.exe");
     private static final String DEFAULT_WARNING_TITLE = "부정행위 감지되었습니다.";
-    private static final String DEFAULT_WARNING_MESSAGE = "학과 사무실로 문의해주세요.";
+    private static final String DEFAULT_WARNING_MESSAGE = "동양미래대학교 컴퓨터공학부 사무실로 문의해주세요.";
     private static final List<String> SEARCH_DOMAINS = List.of("google.com", "bing.com", "search.yahoo.com", "duckduckgo.com");
     private final OkHttpClient httpClient;
     private final ObjectMapper mapper;
