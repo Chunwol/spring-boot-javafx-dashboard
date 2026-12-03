@@ -31,9 +31,11 @@ class CommandExecutorBundleUpdateTest {
                 zip, extracted, mapper, "1.1.20");
 
         assertThat(manifest.version()).isEqualTo("1.1.20");
-        assertThat(manifest.fileCount()).isEqualTo(8);
+        assertThat(manifest.fileCount()).isEqualTo(10);
         assertThat(extracted.resolve("jre/bin/java.exe")).exists();
         assertThat(extracted.resolve("vnc/winvnc.exe")).exists();
+        assertThat(extracted.resolve("ai-lock-ui.ps1")).exists();
+        assertThat(extracted.resolve("remove-ai-hosts-blocklist.ps1")).exists();
     }
 
     @Test
@@ -64,6 +66,8 @@ class CommandExecutorBundleUpdateTest {
         payload.put("agent-watchdog.ps1", "watchdog".getBytes());
         payload.put("install-helper.ps1", "helper".getBytes());
         payload.put("agent-bundle-updater.ps1", "updater".getBytes());
+        payload.put("ai-lock-ui.ps1", "lock-ui".getBytes());
+        payload.put("remove-ai-hosts-blocklist.ps1", "remove-hosts".getBytes());
         payload.put("jre/bin/java.exe", "java".getBytes());
         payload.put("jre/lib/modules", "modules".getBytes());
         payload.put("vnc/winvnc.exe", "winvnc".getBytes());

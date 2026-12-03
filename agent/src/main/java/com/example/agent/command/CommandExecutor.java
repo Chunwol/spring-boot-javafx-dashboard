@@ -1467,6 +1467,8 @@ public class CommandExecutor {
                 || "agent-watchdog.ps1".equals(path)
                 || "install-helper.ps1".equals(path)
                 || "agent-bundle-updater.ps1".equals(path)
+                || "ai-lock-ui.ps1".equals(path)
+                || "remove-ai-hosts-blocklist.ps1".equals(path)
                 || path.startsWith("jre/")
                 || path.startsWith("vnc/");
     }
