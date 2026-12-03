@@ -1,0 +1,45 @@
+import { api } from '../../api/client'
+
+export interface ExamPolicy {
+  blockedDomains: string[]
+  blockedProcesses: string[]
+  allowedAddresses: string[]
+  warningTitle: string
+  warningMessage: string
+  version: number
+  updatedBy?: string | null
+  updatedAt?: string | null
+}
+
+export type ExamPolicyInput = Pick<ExamPolicy, 'blockedDomains' | 'blockedProcesses' | 'allowedAddresses' | 'warningTitle' | 'warningMessage'>
+
+export interface ClassroomExamSummary {
+  groupId: number
+  name: string
+  aiActivityEnabled: boolean
+  internetLockdownEnabled: boolean
+  studentPcs: number
+  onlinePcs: number
+  aiLockedPcs: number
+  lockdownStates: Record<string, number>
+}
+
+export interface PcExamStatus {
+  macAddress: string
+  pcName?: string | null
+  ipAddress?: string | null
+  status?: string | null
+  lockdownState?: string | null
+  lockdownDetail?: string | null
+  aiLocked: boolean
+}
+
+export type ClassroomExamUpdate = { aiActivityEnabled?: boolean; internetLockdownEnabled?: boolean }
+
+export const examApi = {
+  policy: () => api.get<ExamPolicy>('/exam/policy'),
+  savePolicy: (input: ExamPolicyInput) => api.put<ExamPolicy>('/exam/policy', input),
+  classrooms: () => api.get<ClassroomExamSummary[]>('/exam/classrooms'),
+  updateClassroom: (groupId: number, input: ClassroomExamUpdate) => api.put<unknown>(`/exam/classrooms/${groupId}`, input),
+  pcs: (groupId: number) => api.get<PcExamStatus[]>(`/exam/classrooms/${groupId}/pcs`),
+}

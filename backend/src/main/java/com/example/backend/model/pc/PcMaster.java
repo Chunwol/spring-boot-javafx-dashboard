@@ -179,4 +179,14 @@ public class PcMaster {
     public void assignToGroup(Long groupId) {
         this.groupId = groupId;
     }
+
+    /** 에이전트가 보고한 시험용 인터넷 차단 적용 상태 */
+    @Schema(description = "시험용 인터넷 차단 적용 상태 (OFF, ACTIVE, FAILED 등)")
+    @Column(name = "exam_lockdown_state", length = 30)
+    private String examLockdownState;
+
+    /** 시험용 인터넷 차단 상태의 상세 사유 */
+    @Schema(description = "시험용 인터넷 차단 상태 상세")
+    @Column(name = "exam_lockdown_detail", length = 255)
+    private String examLockdownDetail;
 }

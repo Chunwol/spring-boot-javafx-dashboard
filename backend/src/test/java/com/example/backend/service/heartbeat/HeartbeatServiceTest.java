@@ -2,6 +2,7 @@ package com.example.backend.service.heartbeat;
 
 import com.example.backend.dto.heartbeat.HeartbeatDto;
 import com.example.backend.dto.heartbeat.HeartbeatOfflineDto;
+import com.example.backend.model.classroom.ClassroomGroup;
 import com.example.backend.model.command.CommandQueue;
 import com.example.backend.model.pc.PcMaster;
 import com.example.backend.model.traffic.TrafficLog;
@@ -12,6 +13,7 @@ import com.example.backend.repository.pc.PcMasterRepository;
 import com.example.backend.repository.traffic.TrafficLogsRepository;
 import com.example.backend.service.audit.AuditService;
 import com.example.backend.service.classroom.ClassroomResolutionService;
+import com.example.backend.service.exam.ExamPolicyService;
 import com.example.backend.service.filedist.FileDistributionOrchestrator;
 import com.example.backend.service.realtime.WebSocketService;
 import com.example.backend.service.status.OperationalMetricsService;
@@ -91,6 +93,7 @@ class HeartbeatServiceTest {
     @Mock OperationalMetricsService operationalMetricsService;
     @Mock TrafficLogFlushService trafficLogFlushService;
     @Mock ObjectMapper objectMapper;
+    @Mock ExamPolicyService examPolicyService;
 
     @InjectMocks HeartbeatService heartbeatService;
 
@@ -98,6 +101,10 @@ class HeartbeatServiceTest {
     void setUp() {
         lenient().when(aiActivityEventRepository.findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(any()))
                 .thenReturn(List.of());
+        lenient().when(examPolicyService.agentAiPolicy(org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenAnswer(invocation -> Map.of("enabled", invocation.getArgument(0)));
+        lenient().when(examPolicyService.agentLockdownPolicy(org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenAnswer(invocation -> Map.of("enabled", invocation.getArgument(0)));
         ReflectionTestUtils.setField(heartbeatService, "heartbeatPersistIntervalSeconds", 30);
         ReflectionTestUtils.setField(heartbeatService, "trafficLogMinIntervalSeconds", 30);
         ReflectionTestUtils.setField(heartbeatService, "trafficSampleIntervalSeconds", 2);
@@ -830,6 +837,55 @@ class HeartbeatServiceTest {
 
         assertThat(pc.getScmateWorkflowStage()).isEqualTo("OPERATOR_READY");
         assertThat(pc.getScmateError()).isNull();
+    }
+
+    @Test
+    void processHeartbeat_sendsExamPoliciesToStudentPcInEnabledRoom() {
+        var response = heartbeatInExamRoom("AA:BB:CC:DD:EE:51", ClassroomResolutionService.PcRole.STUDENT, null);
+
+        assertThat(response).containsEntry("aiPolicy", Map.of("enabled", true));
+        assertThat(response).containsEntry("internetLockdown", Map.of("enabled", true));
+    }
+
+    @Test
+    void processHeartbeat_neverAppliesExamPoliciesToTeacherPc() {
+        var response = heartbeatInExamRoom("AA:BB:CC:DD:EE:52", ClassroomResolutionService.PcRole.TEACHER, null);
+
+        assertThat(response).containsEntry("aiPolicy", Map.of("enabled", false));
+        assertThat(response).containsEntry("internetLockdown", Map.of("enabled", false));
+    }
+
+    @Test
+    void processHeartbeat_persistsReportedLockdownState() {
+        String mac = "AA:BB:CC:DD:EE:53";
+        heartbeatInExamRoom(mac, ClassroomResolutionService.PcRole.STUDENT, "FAILED");
+
+        ArgumentCaptor<PcMaster> saved = ArgumentCaptor.forClass(PcMaster.class);
+        verify(pcMasterRepository).save(saved.capture());
+        assertThat(saved.getValue().getExamLockdownState()).isEqualTo("FAILED");
+        assertThat(saved.getValue().getExamLockdownDetail()).isEqualTo("GPO_BLOCKS_LOCAL_RULES");
+    }
+
+    private Map<String, Object> heartbeatInExamRoom(String mac, ClassroomResolutionService.PcRole role,
+                                                    String reportedLockdownState) {
+        ClassroomGroup group = new ClassroomGroup();
+        group.setId(7L);
+        group.setAiActivityEnabled(true);
+        group.setInternetLockdownEnabled(true);
+        HeartbeatDto heartbeat = new HeartbeatDto();
+        heartbeat.setMacAddress(mac);
+        heartbeat.setHostname("exam-pc");
+        heartbeat.setIpAddress("10.10.7.10");
+        if (reportedLockdownState != null) {
+            heartbeat.setExamLockdownState(reportedLockdownState);
+            heartbeat.setExamLockdownDetail("GPO_BLOCKS_LOCAL_RULES");
+        }
+        when(pcMasterRepository.findById(mac)).thenReturn(Optional.empty());
+        when(classroomResolutionService.resolveGroupId("10.10.7.10", mac)).thenReturn(7L);
+        when(classroomResolutionService.resolveRole(7L, "10.10.7.10", mac)).thenReturn(role);
+        lenient().when(classroomGroupRepository.findById(7L)).thenReturn(Optional.of(group));
+        when(fileDistributionOrchestrator.tryAutoCatchUpOnHeartbeat(any())).thenReturn(Optional.empty());
+        return heartbeatService.processHeartbeat(heartbeat);
     }
 
     private PcMaster savedPc(String macAddress, String agentVersion) {

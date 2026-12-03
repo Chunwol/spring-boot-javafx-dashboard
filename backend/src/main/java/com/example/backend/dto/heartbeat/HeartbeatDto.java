@@ -30,6 +30,8 @@ public class HeartbeatDto {
     private java.time.LocalDateTime scmateSnap1CreatedAt;
     private java.time.LocalDateTime scmateSnap2CreatedAt;
     private String scmateError;
+    private String examLockdownState;
+    private String examLockdownDetail;
 
     /**
      * 다중 트래픽 샘플 (신규): [[inboundKbps, outboundKbps], ...]

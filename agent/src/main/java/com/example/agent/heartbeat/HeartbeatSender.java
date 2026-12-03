@@ -5,6 +5,7 @@ import com.example.agent.command.PendingCommandResultStore;
 import com.example.agent.ai.AiActivityMonitor;
 import com.example.agent.config.AgentConfig;
 import com.example.agent.config.AgentConfigLoader;
+import com.example.agent.exam.InternetLockdownManager;
 import com.example.agent.hardware.HardwareCollector;
 import com.example.agent.scmate.ScmateController;
 import com.example.agent.update.UpdateCacheServer;
@@ -50,6 +51,7 @@ public class HeartbeatSender {
     private final ObjectMapper mapper;
     private final CommandExecutor commandExecutor;
     private final AiActivityMonitor aiActivityMonitor;
+    private final InternetLockdownManager internetLockdownManager;
     // Process-session identity only. A changed value is not proof of an OS reboot.
     private final String agentSessionId;
     private final long systemBootTimeEpochSeconds;
@@ -87,6 +89,8 @@ public class HeartbeatSender {
         this.httpClient = httpClient;
         this.mapper = mapper;
         this.aiActivityMonitor = new AiActivityMonitor(httpClient, mapper, config);
+        this.internetLockdownManager = new InternetLockdownManager(mapper, config.getServerUrl());
+        this.internetLockdownManager.start();
         this.agentSessionId = UUID.randomUUID().toString();
         this.systemBootTimeEpochSeconds = resolveSystemBootTimeEpochSeconds(new SystemInfo());
         this.agentVersion = resolveAgentVersion();
@@ -329,6 +333,7 @@ public class HeartbeatSender {
                 JsonNode node = heartbeatResponse.body.isBlank()
                         ? mapper.createObjectNode()
                         : mapper.readTree(heartbeatResponse.body);
+                internetLockdownManager.onHeartbeatPolicy(node.path("internetLockdown"));
                 aiActivityMonitor.applyServerState(node);
                 aiActivityMonitor.scan(effectiveMac, effectiveHostname);
                 JsonNode cmd = node.get("command");
@@ -366,6 +371,8 @@ public class HeartbeatSender {
             body.put("bundleVersion", bundleVersion);
         }
         body.putAll(currentScmateStatus());
+        body.put("examLockdownState", internetLockdownManager.state());
+        body.put("examLockdownDetail", internetLockdownManager.detail());
 
         double[] latest = trafficSamples.isEmpty()
                 ? new double[]{0.0, 0.0}

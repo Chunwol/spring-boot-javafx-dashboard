@@ -18,8 +18,11 @@ export interface AiActivityEvent {
 }
 
 export const aiActivityApi = {
-  events: async (groupId: number): Promise<AiActivityEvent[]> => {
-    const result = await api.get<{ content?: AiActivityEvent[] } | AiActivityEvent[]>(`/ai-activity/classrooms/${groupId}?size=500`)
+  events: async (groupId: number, range: { from?: string; to?: string } = {}): Promise<AiActivityEvent[]> => {
+    const params = new URLSearchParams({ size: '500' })
+    if (range.from) params.set('from', range.from)
+    if (range.to) params.set('to', range.to)
+    const result = await api.get<{ content?: AiActivityEvent[] } | AiActivityEvent[]>(`/ai-activity/classrooms/${groupId}?${params}`)
     return Array.isArray(result) ? result : result.content || []
   },
   release: (id: number) => api.post<AiActivityEvent>(`/ai-activity/${id}/release`, {}),

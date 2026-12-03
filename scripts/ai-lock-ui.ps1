@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 param(
     [string]$StatePath = 'C:\ProgramData\PCAgent\ai-lock-state.json'
 )
@@ -22,6 +22,8 @@ $form.ShowInTaskbar = $false
 $form.BackColor = [System.Drawing.Color]::FromArgb(19, 25, 38)
 $form.KeyPreview = $true
 $form.Add_KeyDown({ param($sender, $eventArgs) $eventArgs.Handled = $true })
+# Alt+F4 등으로 경고 화면을 닫지 못하게 한다. 해제는 서버 상태로만 한다.
+$form.Add_FormClosing({ param($sender, $eventArgs) if ($script:locked) { $eventArgs.Cancel = $true } })
 $form.Add_Deactivate({ if ($script:locked) { [void][PCAgentInput]::BlockInput($true); $form.TopMost = $true; $form.Activate() } })
 
 $panel = New-Object System.Windows.Forms.Panel
@@ -72,11 +74,13 @@ $timer.Add_Tick({
     $state = $null
     try {
         if (Test-Path -LiteralPath $StatePath) {
-            $state = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json
+            $state = Get-Content -LiteralPath $StatePath -Raw -Encoding UTF8 | ConvertFrom-Json
         }
     } catch { }
     $isLocked = $null -ne $state -and [bool]$state.locked
     if ($isLocked) {
+        if ([string]$state.title) { $title.Text = [string]$state.title }
+        if ([string]$state.message) { $message.Text = [string]$state.message }
         $reason.Text = '사유: ' + [string]$state.reason
         if (-not $form.Visible) {
             $form.Show()

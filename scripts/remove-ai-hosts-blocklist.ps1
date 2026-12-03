@@ -37,6 +37,35 @@ if ($StopAgent) {
         } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 2
+    # Undo an active exam internet lockdown: drop only the agent's rules and restore saved profile values.
+    try {
+        Get-NetFirewallRule -PolicyStore PersistentStore -Group 'PCAgent Exam Lockdown' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+        $examSnapshot = Join-Path $env:ProgramData 'PCAgent\exam\firewall-snapshot.json'
+        if (Test-Path -LiteralPath $examSnapshot) {
+            foreach ($entry in (Get-Content -LiteralPath $examSnapshot -Raw | ConvertFrom-Json).profiles) {
+                Set-NetFirewallProfile -PolicyStore PersistentStore -Name $entry.name -Enabled $entry.enabled `
+                    -DefaultInboundAction $entry.inbound -DefaultOutboundAction $entry.outbound
+            }
+            Remove-Item -LiteralPath $examSnapshot -Force
+        }
+    } catch {
+        Write-Warning ('Exam lockdown cleanup failed: ' + $_.Exception.Message)
+    }
+}
+# Remove only the browser policy values that the agent recorded as added by itself.
+$policyMarker = Join-Path $env:ProgramData 'PCAgent\ai-browser-policy.txt'
+if (Test-Path -LiteralPath $policyMarker) {
+    $known = @{
+        'HKLM\SOFTWARE\Policies\Google\Chrome|NetworkPredictionOptions' = 'HKLM:\SOFTWARE\Policies\Google\Chrome'
+        'HKLM\SOFTWARE\Policies\Microsoft\Edge|NetworkPredictionOptions' = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+        'HKLM\SOFTWARE\Policies\Microsoft\Edge|HubsSidebarEnabled' = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+    }
+    foreach ($id in @(Get-Content -LiteralPath $policyMarker)) {
+        if ($known.ContainsKey($id)) {
+            Remove-ItemProperty -LiteralPath $known[$id] -Name ($id -split '\|')[1] -ErrorAction SilentlyContinue
+        }
+    }
+    Remove-Item -LiteralPath $policyMarker -Force -ErrorAction SilentlyContinue
 }
 if (-not (Test-Path -LiteralPath $HostsPath -PathType Leaf)) { return }
 

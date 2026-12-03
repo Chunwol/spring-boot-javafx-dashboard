@@ -27,6 +27,8 @@ public class AiActivityMonitor {
             "copilot.microsoft.com", "perplexity.ai", "grok.com", "deepseek.com");
     private static final List<String> DEFAULT_PROCESSES = List.of(
             "ollama.exe", "lmstudio.exe", "lm studio.exe", "jan.exe", "anythingllm.exe");
+    private static final String DEFAULT_WARNING_TITLE = "부정행위 감지되었습니다.";
+    private static final String DEFAULT_WARNING_MESSAGE = "학과 사무실로 문의해주세요.";
     private static final List<String> SEARCH_DOMAINS = List.of("google.com", "bing.com", "search.yahoo.com", "duckduckgo.com");
     private final OkHttpClient httpClient;
     private final ObjectMapper mapper;
@@ -37,12 +39,31 @@ public class AiActivityMonitor {
     private volatile List<String> blockedDomains = DEFAULT_DOMAINS;
     private volatile List<String> blockedProcesses = DEFAULT_PROCESSES;
     private volatile String appliedPolicySignature;
+    private volatile String warningTitle = DEFAULT_WARNING_TITLE;
+    private volatile String warningMessage = DEFAULT_WARNING_MESSAGE;
     private final ConcurrentMap<String, com.fasterxml.jackson.databind.node.ObjectNode> pendingEvents = new ConcurrentHashMap<>();
-    private final Path lockStateFile = Path.of(System.getenv().getOrDefault("ProgramData", "C:\\ProgramData"),
-            "PCAgent", "ai-lock-state.json");
+    private static final java.util.Set<String> BROWSERS =
+            java.util.Set.of("chrome", "msedge", "firefox", "whale", "brave", "opera", "vivaldi", "iexplore");
+    private static final long REPEAT_ATTEMPT_MS = 60_000;
+    private final ConcurrentMap<String, Long> lastAttemptAt = new ConcurrentHashMap<>();
+    private final java.util.function.BiPredicate<Integer, Integer> fromBrowser;
+    private final BrowserPolicy browserPolicy;
+    private AiSinkhole sinkhole;
+    private volatile String macAddress;
+    private volatile String hostname;
+    private final Path lockStateFile;
     private volatile String lastLockStateJson;
 
     public AiActivityMonitor(OkHttpClient httpClient, ObjectMapper mapper, AgentConfig config) {
+        this(httpClient, mapper, config, Path.of(System.getenv().getOrDefault("ProgramData", "C:\\ProgramData"),
+                "PCAgent", "ai-lock-state.json"), AiActivityMonitor::isBrowserConnection);
+    }
+
+    AiActivityMonitor(OkHttpClient httpClient, ObjectMapper mapper, AgentConfig config, Path lockStateFile,
+                      java.util.function.BiPredicate<Integer, Integer> fromBrowser) {
+        this.lockStateFile = lockStateFile;
+        this.fromBrowser = fromBrowser;
+        this.browserPolicy = new BrowserPolicy(lockStateFile.resolveSibling("ai-browser-policy.txt"));
         this.httpClient = httpClient;
         this.mapper = mapper;
         this.config = config;
@@ -55,11 +76,15 @@ public class AiActivityMonitor {
                 mapper.getTypeFactory().constructCollectionType(List.class, String.class));
         if (policy.path("blockedProcesses").isArray()) blockedProcesses = mapper.convertValue(policy.path("blockedProcesses"),
                 mapper.getTypeFactory().constructCollectionType(List.class, String.class));
+        warningTitle = boundedText(policy.path("warningTitle").asText(""), 60, DEFAULT_WARNING_TITLE);
+        warningMessage = boundedText(policy.path("warningMessage").asText(""), 300, DEFAULT_WARNING_MESSAGE);
         Path hosts = Path.of(System.getenv().getOrDefault("WINDIR", "C:\\Windows"), "System32/drivers/etc/hosts");
-        String policySignature = enabled + "|" + String.join(",", blockedDomains);
+        String sinkTarget = updateSinkhole();
+        String policySignature = enabled + "|" + sinkTarget + "|" + String.join(",", blockedDomains);
         if (!policySignature.equals(appliedPolicySignature)) {
             try {
-                HostsBlocklist.reconcile(hosts, enabled ? blockedDomains : List.of());
+                HostsBlocklist.reconcile(hosts, enabled ? blockedDomains : List.of(), sinkTarget);
+                browserPolicy.apply(enabled);
                 if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
                     Process flushDns = new ProcessBuilder("ipconfig", "/flushdns").redirectErrorStream(true).start();
                     flushDns.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -74,14 +99,65 @@ public class AiActivityMonitor {
         writeLockState(locked, reason);
     }
 
-    private void writeLockState(boolean locked, String reason) {
+    /** 감지 중이면 접속 시도를 받을 싱크홀을 열고 hosts가 가리킬 주소를 돌려준다. 포트가 사용 중이면 차단만 한다. */
+    private synchronized String updateSinkhole() {
+        if (!enabled) {
+            if (sinkhole != null) sinkhole.close();
+            sinkhole = null;
+            return "0.0.0.0";
+        }
+        for (int[] ports : new int[][]{{443, 80}, {443}}) {
+            if (sinkhole != null) break;
+            AiSinkhole candidate = new AiSinkhole(ports, this::onAttempt);
+            if (candidate.start()) sinkhole = candidate;
+        }
+        return sinkhole == null ? "0.0.0.0" : AiSinkhole.ADDRESS;
+    }
+
+    void identify(String macAddress, String hostname) {
+        this.macAddress = macAddress;
+        this.hostname = hostname;
+    }
+
+    void enableForTest(List<String> domains) {
+        enabled = true;
+        blockedDomains = domains;
+    }
+
+    /** 브라우저가 차단 도메인에 접속을 시도하면 바로 이벤트를 보내고, 서버가 받으면 다음 하트비트를 기다리지 않고 잠근다. */
+    void onAttempt(String host, int clientPort, int serverPort) {
+        String mac = macAddress;
+        if (!enabled || mac == null || !AiUrlPolicy.matchesDomain(host, blockedDomains)
+                || !fromBrowser.test(clientPort, serverPort)) return;
+        long now = System.currentTimeMillis();
+        long recorded = lastAttemptAt.merge(host, now, (previous, current) ->
+                current - previous < REPEAT_ATTEMPT_MS ? previous : current);
+        if (recorded != now) return;
+        String eventKey = sendEvent(mac, hostname, "BROWSER_AI_DOMAIN", host, null, now);
+        flushPendingEvents();
+        if (!pendingEvents.containsKey(eventKey)) writeLockState(true, host);
+    }
+
+    private static boolean isBrowserConnection(int clientPort, int serverPort) {
+        var os = new oshi.SystemInfo().getOperatingSystem();
+        for (var connection : os.getInternetProtocolStats().getConnections()) {
+            if (connection.getLocalPort() != clientPort || connection.getForeignPort() != serverPort) continue;
+            var process = os.getProcess(connection.getowningProcessId());
+            return process != null && BROWSERS.contains(
+                    process.getName().toLowerCase(Locale.ROOT).replaceFirst("\\.exe$", ""));
+        }
+        return false;
+    }
+
+    private synchronized void writeLockState(boolean locked, String reason) {
         Path temporary = null;
         try {
             Files.createDirectories(lockStateFile.getParent());
             var state = mapper.createObjectNode();
             state.put("locked", locked);
             state.put("reason", reason == null ? "" : reason.substring(0, Math.min(reason.length(), 255)));
-            state.put("message", "부정행위 감지되었습니다. 학과 사무실로 문의해주세요.");
+            state.put("title", warningTitle);
+            state.put("message", warningMessage);
             String stateJson = mapper.writeValueAsString(state);
             if (stateJson.equals(lastLockStateJson)) {
                 if (locked && System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
@@ -115,6 +191,7 @@ public class AiActivityMonitor {
     }
 
     public void scan(String macAddress, String hostname) {
+        identify(macAddress, hostname);
         if (!enabled) return;
         try {
             var processes = new oshi.SystemInfo().getOperatingSystem().getProcesses(
@@ -154,7 +231,7 @@ public class AiActivityMonitor {
         flushPendingEvents();
     }
 
-    private void sendEvent(String mac, String hostname, String type, String value, String searchTerm, long timestamp) {
+    private String sendEvent(String mac, String hostname, String type, String value, String searchTerm, long timestamp) {
         var payload = mapper.createObjectNode();
         String eventKey = UUID.nameUUIDFromBytes((mac + "|" + type + "|" + value + "|" + timestamp)
                 .getBytes(StandardCharsets.UTF_8)).toString();
@@ -166,6 +243,7 @@ public class AiActivityMonitor {
         else payload.put("domain", value);
         if (searchTerm != null) payload.put("searchTerm", searchTerm);
         if (pendingEvents.size() < 10_000) pendingEvents.putIfAbsent(eventKey, payload);
+        return eventKey;
     }
 
     private void flushPendingEvents() {
@@ -179,6 +257,12 @@ public class AiActivityMonitor {
                 }
             } catch (Exception ignored) { }
         }
+    }
+
+    private static String boundedText(String value, int max, String fallback) {
+        String text = value == null ? "" : value.strip();
+        if (text.isEmpty()) return fallback;
+        return text.length() > max ? text.substring(0, max) : text;
     }
 
     public static List<String> defaultBlockedDomains() { return DEFAULT_DOMAINS; }

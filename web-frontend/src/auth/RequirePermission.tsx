@@ -8,3 +8,9 @@ export function RequirePermission({ permission, children }: PropsWithChildren<{ 
   if (!hasPermission(permission)) return <Navigate to="/forbidden" replace />
   return children
 }
+
+export function RequireAnyPermission({ permissions, children }: PropsWithChildren<{ permissions: ReadonlyArray<FeaturePermission> }>) {
+  const { hasPermission } = useAuth()
+  if (!permissions.some((permission) => hasPermission(permission))) return <Navigate to="/forbidden" replace />
+  return children
+}

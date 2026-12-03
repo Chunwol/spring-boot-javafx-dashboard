@@ -1,0 +1,58 @@
+package com.example.agent.ai;
+
+import com.example.agent.config.AgentConfig;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
+import okhttp3.OkHttpClient;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class AiActivityMonitorTest {
+    @Test
+    void locksAtOnceWhenABrowserTriesABlockedSiteAndOnlyThen(@TempDir Path directory) throws Exception {
+        List<String> posted = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/ai-activity/events", exchange -> {
+            posted.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            AgentConfig config = mock(AgentConfig.class);
+            when(config.getServerUrl()).thenReturn("http://127.0.0.1:" + server.getAddress().getPort());
+            when(config.getAgentToken()).thenReturn("token");
+            Path lockState = directory.resolve("ai-lock-state.json");
+            AiActivityMonitor monitor = new AiActivityMonitor(new OkHttpClient(), new ObjectMapper(), config,
+                    lockState, (clientPort, serverPort) -> clientPort == 1000);
+            monitor.identify("AA:BB", "315-01");
+            monitor.enableForTest(List.of("chatgpt.com"));
+
+            monitor.onAttempt("example.com", 1000, 443);
+            monitor.onAttempt("chatgpt.com", 2000, 443);
+            assertTrue(posted.isEmpty());
+            assertFalse(Files.exists(lockState));
+
+            monitor.onAttempt("www.chatgpt.com", 1000, 443);
+            monitor.onAttempt("www.chatgpt.com", 1000, 443);
+            assertEquals(1, posted.size());
+            assertTrue(posted.get(0).contains("BROWSER_AI_DOMAIN"));
+            assertTrue(Files.readString(lockState).contains("\"locked\":true"));
+        } finally {
+            server.stop(0);
+        }
+    }
+}

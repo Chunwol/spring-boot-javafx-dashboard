@@ -12,6 +12,11 @@ public final class HostsBlocklist {
     private HostsBlocklist() { }
 
     public static void reconcile(Path hostsFile, List<String> domains) throws IOException {
+        reconcile(hostsFile, domains, "0.0.0.0");
+    }
+
+    /** ipv4Target은 접속 시도를 받을 루프백 주소이거나, 받을 수 없을 때의 0.0.0.0이다. */
+    public static void reconcile(Path hostsFile, List<String> domains, String ipv4Target) throws IOException {
         String original = Files.exists(hostsFile) ? Files.readString(hostsFile, StandardCharsets.UTF_8) : "";
         String start = System.lineSeparator() + START;
         String end = END;
@@ -20,10 +25,16 @@ public final class HostsBlocklist {
         if (from >= 0 && to < 0) throw new IOException("AI hosts section end marker missing; refusing to overwrite hosts file");
         String preserved = from >= 0 ? original.substring(0, from).stripTrailing() + original.substring(to + end.length()) : original.stripTrailing();
         StringBuilder section = new StringBuilder(START).append(System.lineSeparator());
+        var names = new java.util.LinkedHashSet<String>();
         if (domains != null) for (String domain : domains) {
             if (domain == null || !domain.matches("(?i)^[a-z0-9.-]+\\.[a-z]{2,}$")) continue;
-            section.append("0.0.0.0 ").append(domain.toLowerCase()).append(System.lineSeparator())
-                    .append(":: ").append(domain.toLowerCase()).append(System.lineSeparator());
+            String name = domain.toLowerCase(java.util.Locale.ROOT);
+            names.add(name);
+            if (!name.startsWith("www.")) names.add("www." + name);
+        }
+        for (String name : names) {
+            section.append(ipv4Target).append(' ').append(name).append(System.lineSeparator())
+                    .append(":: ").append(name).append(System.lineSeparator());
         }
         section.append(END);
         String result = preserved.isBlank() ? section + System.lineSeparator()

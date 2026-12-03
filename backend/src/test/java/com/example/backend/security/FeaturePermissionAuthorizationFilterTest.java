@@ -104,6 +104,28 @@ class FeaturePermissionAuthorizationFilterTest {
         verify(policyChain).doFilter(policyRequest, policyResponse);
     }
 
+    @Test
+    void examSettingsReadNeedsAnyAiPermissionButWritesNeedPolicyEdit() throws Exception {
+        authenticate("PERM_AI_ACTIVITY_VIEW");
+        MockHttpServletRequest read = new MockHttpServletRequest("GET", "/api/v1/exam/classrooms");
+        FilterChain readChain = mock(FilterChain.class);
+        filter.doFilter(read, new MockHttpServletResponse(), readChain);
+        verify(readChain).doFilter(org.mockito.ArgumentMatchers.eq(read), org.mockito.ArgumentMatchers.any());
+
+        MockHttpServletRequest write = new MockHttpServletRequest("PUT", "/api/v1/exam/classrooms/4");
+        MockHttpServletResponse writeResponse = new MockHttpServletResponse();
+        FilterChain writeChain = mock(FilterChain.class);
+        filter.doFilter(write, writeResponse, writeChain);
+        org.mockito.Mockito.verifyNoInteractions(writeChain);
+        org.assertj.core.api.Assertions.assertThat(writeResponse.getStatus()).isEqualTo(403);
+
+        authenticate("PERM_AI_POLICY_EDIT");
+        MockHttpServletRequest policy = new MockHttpServletRequest("PUT", "/api/v1/exam/policy");
+        FilterChain policyChain = mock(FilterChain.class);
+        filter.doFilter(policy, new MockHttpServletResponse(), policyChain);
+        verify(policyChain).doFilter(org.mockito.ArgumentMatchers.eq(policy), org.mockito.ArgumentMatchers.any());
+    }
+
     private void authenticate(String authority) {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 "operator", null, List.of(new SimpleGrantedAuthority(authority))));

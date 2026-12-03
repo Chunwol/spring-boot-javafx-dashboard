@@ -5,11 +5,13 @@ import com.example.backend.dto.heartbeat.HeartbeatOfflineDto;
 import com.example.backend.model.command.CommandQueue;
 import com.example.backend.model.pc.PcMaster;
 import com.example.backend.model.traffic.TrafficLog;
+import com.example.backend.model.classroom.ClassroomGroup;
 import com.example.backend.repository.ai.AiActivityEventRepository;
 import com.example.backend.repository.classroom.ClassroomGroupRepository;
 import com.example.backend.repository.command.CommandQueueRepository;
 import com.example.backend.repository.pc.PcMasterRepository;
 import com.example.backend.repository.traffic.TrafficLogsRepository;
+import com.example.backend.service.exam.ExamPolicyService;
 import com.example.backend.service.audit.AuditService;
 import com.example.backend.service.classroom.ClassroomResolutionService;
 import com.example.backend.service.classroom.ClassroomResolutionService.PcRole;
@@ -81,6 +83,7 @@ public class HeartbeatService {
     private final ObjectMapper objectMapper;
     private final ClassroomGroupRepository classroomGroupRepository;
     private final AiActivityEventRepository aiActivityEventRepository;
+    private final ExamPolicyService examPolicyService;
 
     @Value("${app.heartbeat.persist-interval-seconds:30}")
     private int heartbeatPersistIntervalSeconds;
@@ -153,6 +156,8 @@ public class HeartbeatService {
         String previousScmateError = pc.getScmateError();
         String previousScmateWorkflowStage = pc.getScmateWorkflowStage();
         LocalDateTime previousScmateObservedAt = pc.getScmateObservedAt();
+        String previousExamLockdownState = pc.getExamLockdownState();
+        String previousExamLockdownDetail = pc.getExamLockdownDetail();
 
         pc.setPcName(heartbeat.getHostname());
         pc.setIpAddress(heartbeat.getIpAddress());
@@ -221,6 +226,11 @@ public class HeartbeatService {
             }
         }
 
+        if (heartbeat.getExamLockdownState() != null && !heartbeat.getExamLockdownState().isBlank()) {
+            pc.setExamLockdownState(trimToLength(heartbeat.getExamLockdownState().trim(), 30));
+            pc.setExamLockdownDetail(trimToLength(heartbeat.getExamLockdownDetail(), 255));
+        }
+
         // 자동 그룹핑 (IP 매칭 실패 시 기존 groupId를 해제)
         Long groupId = classroomResolutionService.resolveGroupId(heartbeat.getIpAddress(), mac);
         pc.setGroupId(groupId);
@@ -259,7 +269,9 @@ public class HeartbeatService {
             || !Objects.equals(previousScmateSnap1CreatedAt, pc.getScmateSnap1CreatedAt())
             || !Objects.equals(previousScmateSnap2CreatedAt, pc.getScmateSnap2CreatedAt())
             || !Objects.equals(previousScmateError, pc.getScmateError())
-            || !Objects.equals(previousScmateWorkflowStage, pc.getScmateWorkflowStage());
+            || !Objects.equals(previousScmateWorkflowStage, pc.getScmateWorkflowStage())
+            || !Objects.equals(previousExamLockdownState, pc.getExamLockdownState())
+            || !Objects.equals(previousExamLockdownDetail, pc.getExamLockdownDetail());
         boolean shouldPersistPc = pcStateChanged || shouldPersistByInterval(mac, now, lastPcPersistedAt,
             heartbeatPersistIntervalSeconds);
         if (shouldPersistPc) {
@@ -311,13 +323,14 @@ public class HeartbeatService {
                     event.setAgentReleasedAt(now);
                     aiActivityEventRepository.save(event);
                 });
-        Optional<PcMaster> currentPc = pcMasterRepository.findById(mac);
-        if (currentPc.isPresent() && currentPc.get().getGroupId() != null) {
-            classroomGroupRepository.findById(currentPc.get().getGroupId()).ifPresent(group ->
-                    response.put("aiPolicy", Map.of("enabled", group.isAiActivityEnabled())));
-        } else {
-            response.put("aiPolicy", Map.of("enabled", false));
-        }
+        // 교사 PC는 시험 정책 대상이 아니다. 강의실이 없거나 꺼져 있으면 명시적으로 해제 정책을 보낸다.
+        boolean policyTarget = pc.getGroupId() != null && !PcRole.TEACHER.name().equals(pc.getRole());
+        ClassroomGroup examGroup = policyTarget
+                ? classroomGroupRepository.findById(pc.getGroupId()).orElse(null) : null;
+        response.put("aiPolicy", examPolicyService.agentAiPolicy(
+                examGroup != null && examGroup.isAiActivityEnabled()));
+        response.put("internetLockdown", examPolicyService.agentLockdownPolicy(
+                examGroup != null && examGroup.isInternetLockdownEnabled()));
         aiActivityEventRepository.findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(mac).stream()
                     .findFirst().ifPresent(event -> response.put("activeAiLock", Map.of(
                             "eventId", event.getId(), "eventKey", event.getEventKey(),

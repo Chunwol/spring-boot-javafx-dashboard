@@ -1,0 +1,110 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ExamSettingsPage } from './ExamSettingsPage'
+
+const mocks = vi.hoisted(() => ({
+  permissions: new Set<string>(),
+  classrooms: vi.fn(),
+  updateClassroom: vi.fn(),
+  pcs: vi.fn(),
+  policy: vi.fn(),
+  savePolicy: vi.fn(),
+  events: vi.fn(),
+  showToast: vi.fn(),
+}))
+
+vi.mock('../auth/AuthProvider', () => ({
+  useAuth: () => ({ hasPermission: (permission: string) => mocks.permissions.has(permission) }),
+}))
+
+vi.mock('../components/ui/ToastProvider', () => ({
+  useToast: () => ({ showToast: mocks.showToast }),
+}))
+
+vi.mock('../features/exam/api', () => ({
+  examApi: {
+    classrooms: mocks.classrooms,
+    updateClassroom: mocks.updateClassroom,
+    pcs: mocks.pcs,
+    policy: mocks.policy,
+    savePolicy: mocks.savePolicy,
+  },
+}))
+
+vi.mock('../features/aiActivity/api', () => ({
+  aiActivityApi: { events: mocks.events, release: vi.fn() },
+}))
+
+function renderPage(path = '/settings/exam') {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}><ExamSettingsPage /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+describe('ExamSettingsPage', () => {
+  afterEach(cleanup)
+
+  beforeEach(() => {
+    mocks.permissions = new Set(['AI_POLICY_EDIT', 'AI_ACTIVITY_VIEW', 'AI_LOCK_RELEASE'])
+    mocks.classrooms.mockReset().mockResolvedValue([{
+      groupId: 315, name: '315호', aiActivityEnabled: true, internetLockdownEnabled: false,
+      studentPcs: 40, onlinePcs: 38, aiLockedPcs: 1, lockdownStates: { OFF: 38 },
+    }])
+    mocks.updateClassroom.mockReset().mockResolvedValue({})
+    mocks.pcs.mockReset().mockResolvedValue([])
+    mocks.policy.mockReset().mockResolvedValue({
+      blockedDomains: ['chatgpt.com'], blockedProcesses: ['ollama.exe'], allowedAddresses: [],
+      warningTitle: '부정행위 감지되었습니다.', warningMessage: '학과 사무실로 문의해주세요.', version: 0,
+    })
+    mocks.savePolicy.mockReset().mockResolvedValue({})
+    mocks.events.mockReset().mockResolvedValue([])
+    mocks.showToast.mockReset()
+  })
+
+  it('asks for confirmation before turning on internet lockdown', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('checkbox', { name: '315호 인터넷 차단' }))
+    expect(mocks.updateClassroom).not.toHaveBeenCalled()
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog).toHaveTextContent('기존 방화벽 규칙은 그대로 두며')
+
+    await user.click(within(dialog).getByRole('button', { name: '차단 켜기' }))
+    expect(mocks.updateClassroom).toHaveBeenCalledWith(315, { internetLockdownEnabled: true })
+  })
+
+  it('saves the policy as cleaned lists', async () => {
+    const user = userEvent.setup()
+    renderPage('/settings/exam?tab=policy')
+
+    const domains = await screen.findByLabelText(/차단 사이트/)
+    await user.clear(domains)
+    await user.type(domains, 'chatgpt.com{enter}{enter}claude.ai')
+    await user.type(screen.getByLabelText('추가 허용 주소'), '10.20.0.15')
+    await user.click(screen.getByRole('button', { name: '저장' }))
+
+    expect(mocks.savePolicy).toHaveBeenCalledWith({
+      blockedDomains: ['chatgpt.com', 'claude.ai'],
+      blockedProcesses: ['ollama.exe'],
+      allowedAddresses: ['10.20.0.15'],
+      warningTitle: '부정행위 감지되었습니다.',
+      warningMessage: '학과 사무실로 문의해주세요.',
+    })
+  })
+
+  it('shows read-only state without edit permission and hides records without view permission', async () => {
+    mocks.permissions = new Set(['AI_LOCK_RELEASE'])
+    renderPage()
+
+    expect(await screen.findByText('315호')).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '감지 기록' })).not.toBeInTheDocument()
+  })
+})

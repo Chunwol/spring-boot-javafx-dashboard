@@ -52,6 +52,12 @@ public class FeaturePermissionAuthorizationFilter extends OncePerRequestFilter {
             return any(FeaturePermission.AI_POLICY_EDIT);
         }
 
+        if (path.startsWith("/api/v1/exam/")) {
+            return "GET".equals(method)
+                    ? any(FeaturePermission.AI_POLICY_EDIT, FeaturePermission.AI_ACTIVITY_VIEW, FeaturePermission.AI_LOCK_RELEASE)
+                    : any(FeaturePermission.AI_POLICY_EDIT);
+        }
+
         if (path.startsWith("/api/v1/ai-activity/")) {
             return "POST".equals(method) && path.endsWith("/release")
                     ? any(FeaturePermission.AI_LOCK_RELEASE)

@@ -193,6 +193,83 @@ class ApiSmokeIntegrationTest {
     }
 
     @Test
+    void smoke_examSettingsDriveHeartbeatPolicies() throws Exception {
+        String adminToken = loginAndGetBearerToken();
+        String suffix = Long.toHexString(System.nanoTime()).substring(0, 4).toUpperCase();
+        String mac = "AA:BB:CC:EE:" + suffix.substring(0, 2) + ":" + suffix.substring(2, 4);
+        String ip = "192.168.91.21";
+        String agentToken = registerAgentAndGetToken(mac, "SMOKE-EXAM-" + suffix, ip, "smoke-1.0");
+
+        ClassroomGroup group = new ClassroomGroup();
+        group.setName("EXAM-SMOKE-" + suffix);
+        group = classroomGroupRepository.save(group);
+        ResponseEntity<String> range = restTemplate.postForEntity(
+                baseUrl() + "/dashboard/classrooms/" + group.getId() + "/ip-ranges",
+                jsonBearerEntity(Map.of("cidr", "192.168.91.0/24"), adminToken), String.class);
+        Assertions.assertTrue(range.getStatusCode().is2xxSuccessful(), "IP 범위 등록 실패");
+
+        Map<String, Object> policy = new java.util.HashMap<>();
+        policy.put("blockedDomains", List.of("https://ChatGPT.com/", "exam-ai.example.org"));
+        policy.put("blockedProcesses", List.of("ollama"));
+        policy.put("allowedAddresses", List.of("10.50.0.0/16"));
+        policy.put("warningTitle", "시험 중 AI 사용 감지");
+        policy.put("warningMessage", "감독 교사에게 알리세요.");
+        ResponseEntity<String> saved = restTemplate.exchange(baseUrl() + "/exam/policy", HttpMethod.PUT,
+                jsonBearerEntity(policy, adminToken), String.class);
+        Assertions.assertEquals(200, saved.getStatusCode().value());
+
+        policy.put("blockedDomains", List.of("not a domain"));
+        try {
+            restTemplate.exchange(baseUrl() + "/exam/policy", HttpMethod.PUT, jsonBearerEntity(policy, adminToken), String.class);
+            Assertions.fail("잘못된 도메인이 저장되면 안 됩니다.");
+        } catch (HttpStatusCodeException ex) {
+            Assertions.assertEquals(400, ex.getStatusCode().value());
+        }
+
+        ResponseEntity<String> toggled = restTemplate.exchange(baseUrl() + "/exam/classrooms/" + group.getId(),
+                HttpMethod.PUT, jsonBearerEntity(Map.of("aiActivityEnabled", true, "internetLockdownEnabled", true),
+                        adminToken), String.class);
+        Assertions.assertEquals(200, toggled.getStatusCode().value());
+
+        Map<String, Object> heartbeat = new java.util.HashMap<>();
+        heartbeat.put("macAddress", mac);
+        heartbeat.put("hostname", "SMOKE-EXAM-" + suffix);
+        heartbeat.put("ipAddress", ip);
+        heartbeat.put("examLockdownState", "ACTIVE");
+        ResponseEntity<String> response = restTemplate.postForEntity(baseUrl() + "/heartbeat",
+                jsonEntity(heartbeat, agentToken), String.class);
+        Map<String, Object> body = parseMap(response.getBody());
+        Map<?, ?> aiPolicy = (Map<?, ?>) body.get("aiPolicy");
+        Map<?, ?> lockdown = (Map<?, ?>) body.get("internetLockdown");
+        Assertions.assertEquals(Boolean.TRUE, aiPolicy.get("enabled"));
+        Assertions.assertEquals(List.of("chatgpt.com", "exam-ai.example.org"), aiPolicy.get("blockedDomains"));
+        Assertions.assertEquals(List.of("ollama.exe"), aiPolicy.get("blockedProcesses"));
+        Assertions.assertEquals("시험 중 AI 사용 감지", aiPolicy.get("warningTitle"));
+        Assertions.assertEquals(Boolean.TRUE, lockdown.get("enabled"));
+        Assertions.assertEquals(List.of("10.50.0.0/16"), lockdown.get("allowedAddresses"));
+
+        ResponseEntity<String> pcs = restTemplate.exchange(baseUrl() + "/exam/classrooms/" + group.getId() + "/pcs",
+                HttpMethod.GET, jsonBearerEntity(Map.of(), adminToken), String.class);
+        Assertions.assertTrue(pcs.getBody().contains("\"lockdownState\":\"ACTIVE\""), pcs.getBody());
+
+        String viewerToken = loginAndGetBearerToken(VIEWER_USERNAME, VIEWER_PASSWORD);
+        try {
+            restTemplate.exchange(baseUrl() + "/exam/classrooms/" + group.getId(), HttpMethod.PUT,
+                    jsonBearerEntity(Map.of("internetLockdownEnabled", false), viewerToken), String.class);
+            Assertions.fail("권한 없는 사용자가 인터넷 차단을 끄면 안 됩니다.");
+        } catch (HttpStatusCodeException ex) {
+            Assertions.assertEquals(403, ex.getStatusCode().value());
+        }
+
+        restTemplate.exchange(baseUrl() + "/exam/classrooms/" + group.getId(), HttpMethod.PUT,
+                jsonBearerEntity(Map.of("internetLockdownEnabled", false), adminToken), String.class);
+        Map<String, Object> released = parseMap(restTemplate.postForEntity(baseUrl() + "/heartbeat",
+                jsonEntity(heartbeat, agentToken), String.class).getBody());
+        Assertions.assertEquals(Boolean.FALSE, ((Map<?, ?>) released.get("internetLockdown")).get("enabled"));
+        Assertions.assertEquals(Boolean.TRUE, ((Map<?, ?>) released.get("aiPolicy")).get("enabled"));
+    }
+
+    @Test
     void smoke_login_register_heartbeat_command_and_download() throws Exception {
         String bearerToken = loginAndGetBearerToken();
         String agentToken = registerAgentAndGetToken();

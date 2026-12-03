@@ -9,11 +9,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Map;
 
@@ -30,9 +32,14 @@ public class AiActivityController {
     @PreAuthorize("isAuthenticated()")
     public Page<AiActivityEvent> list(@PathVariable Long groupId,
                                       @RequestParam(defaultValue = "0") int page,
-                                      @RequestParam(defaultValue = "100") int size) {
-        return eventRepository.findByGroupIdOrderByObservedAtDesc(groupId,
-                PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 500))));
+                                      @RequestParam(defaultValue = "100") int size,
+                                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        PageRequest pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 500)));
+        if (from == null && to == null) return eventRepository.findByGroupIdOrderByObservedAtDesc(groupId, pageable);
+        LocalDateTime start = from == null ? LocalDateTime.of(2000, 1, 1, 0, 0) : from.atStartOfDay();
+        LocalDateTime end = to == null ? LocalDateTime.now().plusDays(1) : to.plusDays(1).atStartOfDay().minusNanos(1);
+        return eventRepository.findByGroupIdAndObservedAtBetweenOrderByObservedAtDesc(groupId, start, end, pageable);
     }
 
     @PostMapping("/events")
@@ -55,7 +62,8 @@ public class AiActivityController {
             Object observedAt = body.get("observedAt");
             try {
                 event.setObservedAt(observedAt == null ? LocalDateTime.now()
-                        : java.time.OffsetDateTime.parse(observedAt.toString()).toLocalDateTime());
+                        : java.time.OffsetDateTime.parse(observedAt.toString())
+                        .atZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime());
             } catch (java.time.format.DateTimeParseException ignored) {
                 event.setObservedAt(LocalDateTime.now());
             }

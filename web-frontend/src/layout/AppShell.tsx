@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
-  Bot,
   AlertTriangle,
   BarChart3,
   ChevronDown,
+  ClipboardCheck,
   Command,
   KeyRound,
   LogOut,
@@ -28,7 +28,9 @@ import { AlertsMenu } from '../components/alerts/AlertsMenu'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { useRealtimeUpdates } from '../features/realtime/useRealtimeUpdates'
 
-type NavigationItem = { to: string; label: string; icon: LucideIcon; permission?: FeaturePermission; adminOnly?: boolean }
+type NavigationItem = { to: string; label: string; icon: LucideIcon; permission?: FeaturePermission; anyPermission?: ReadonlyArray<FeaturePermission>; adminOnly?: boolean }
+
+export const EXAM_SETTINGS_PERMISSIONS: ReadonlyArray<FeaturePermission> = ['AI_POLICY_EDIT', 'AI_ACTIVITY_VIEW', 'AI_LOCK_RELEASE']
 
 const navigation: ReadonlyArray<NavigationItem> = [
   { to: '/classrooms', label: '강의실 현황', icon: Activity, permission: 'CLASSROOM_VIEW' },
@@ -40,12 +42,11 @@ const navigation: ReadonlyArray<NavigationItem> = [
   { to: '/network', label: '네트워크', icon: Network, permission: 'NETWORK_VIEW' },
   { to: '/reports', label: '보고서', icon: BarChart3, permission: 'REPORT_VIEW' },
   { to: '/files', label: '파일 배포', icon: FolderUp, permission: 'FILE_DISTRIBUTION_VIEW' },
-  { to: '/ai-activity', label: 'AI 감지 기록', icon: Bot, permission: 'AI_ACTIVITY_VIEW' },
 ]
 
 const settingsNavigation: ReadonlyArray<NavigationItem> = [
   { to: '/settings/classrooms', label: '강의실 설정', icon: School, permission: 'CLASSROOM_SETTINGS_VIEW' },
-  { to: '/settings/classrooms?tab=rooms', label: '강의실 AI 설정', icon: Bot, permission: 'AI_POLICY_EDIT' },
+  { to: '/settings/exam', label: '시험 설정', icon: ClipboardCheck, anyPermission: EXAM_SETTINGS_PERMISSIONS },
   { to: '/settings/users', label: '사용자 관리', icon: Users, adminOnly: true },
   { to: '/settings/system', label: '시스템 설정', icon: Settings, permission: 'SYSTEM_SETTINGS_VIEW' },
 ]
@@ -62,7 +63,7 @@ export function AppShell() {
 
   const closeSidebar = () => setSidebarOpen(false)
   const visibleNavigation = useMemo(() => navigation.filter((item) => item.permission && hasPermission(item.permission)), [hasPermission])
-  const visibleSettings = useMemo(() => settingsNavigation.filter((item) => item.adminOnly ? isAdmin : Boolean(item.permission && hasPermission(item.permission))), [hasPermission, isAdmin])
+  const visibleSettings = useMemo(() => settingsNavigation.filter((item) => item.adminOnly ? isAdmin : item.anyPermission ? item.anyPermission.some((permission) => hasPermission(permission)) : Boolean(item.permission && hasPermission(item.permission))), [hasPermission, isAdmin])
   const roleLabel = user?.role === 'ADMIN' ? '관리자' : user?.role === 'USER' ? '운영자' : '보기 권한'
 
   useEffect(() => {

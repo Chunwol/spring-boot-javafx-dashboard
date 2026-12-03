@@ -43,4 +43,8 @@ public class ClassroomGroup {
     /** AI 사용 감지 및 차단 기능은 명시적으로 활성화하기 전까지 꺼 둔다. */
     @Column(name = "ai_activity_enabled", nullable = false)
     private boolean aiActivityEnabled;
+
+    /** 시험용 인터넷 차단. 교사가 웹에서 끄기 전까지 에이전트가 유지·재적용한다. */
+    @Column(name = "internet_lockdown_enabled", nullable = false)
+    private boolean internetLockdownEnabled;
 }
