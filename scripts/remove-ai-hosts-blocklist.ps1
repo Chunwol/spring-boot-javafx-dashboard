@@ -40,13 +40,14 @@ if ($StopAgent) {
     # Undo an active exam internet lockdown: drop only the agent's rules and restore saved profile values.
     try {
         Get-NetFirewallRule -PolicyStore PersistentStore -Group 'PCAgent Exam Lockdown' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-        $examSnapshot = Join-Path $env:ProgramData 'PCAgent\exam\firewall-snapshot.json'
-        if (Test-Path -LiteralPath $examSnapshot) {
-            foreach ($entry in (Get-Content -LiteralPath $examSnapshot -Raw | ConvertFrom-Json).profiles) {
+        $stateKey = 'HKLM:\SOFTWARE\PCAgent\Exam'
+        $saved = (Get-ItemProperty -LiteralPath $stateKey -Name FirewallSnapshot -ErrorAction SilentlyContinue).FirewallSnapshot
+        if ($saved) {
+            foreach ($entry in ($saved | ConvertFrom-Json).profiles) {
                 Set-NetFirewallProfile -PolicyStore PersistentStore -Name $entry.name -Enabled $entry.enabled `
                     -DefaultInboundAction $entry.inbound -DefaultOutboundAction $entry.outbound
             }
-            Remove-Item -LiteralPath $examSnapshot -Force
+            Remove-ItemProperty -LiteralPath $stateKey -Name FirewallSnapshot -Force
         }
     } catch {
         Write-Warning ('Exam lockdown cleanup failed: ' + $_.Exception.Message)

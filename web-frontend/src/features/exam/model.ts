@@ -24,7 +24,6 @@ const LOCKDOWN_DETAIL_LABELS: Record<string, string> = {
   RULE_REMOVE_FAILED: '차단 규칙을 지우지 못했습니다.',
   EXTERNAL_REACHABLE: '차단 후에도 외부 인터넷에 연결됩니다.',
   SNAPSHOT_INVALID: '복구용 방화벽 기록이 손상되었습니다.',
-  EXAM_DIR_ACL_FAILED: '복구용 기록 폴더 권한을 설정하지 못했습니다.',
   SCRIPT_TIMEOUT: '방화벽 작업 시간이 초과되었습니다.',
   SCRIPT_NO_RESULT: '방화벽 작업 결과를 받지 못했습니다.',
   SCRIPT_TOO_LARGE: '차단 범위가 너무 많아 적용하지 못했습니다.',

@@ -5,26 +5,12 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $group = 'PCAgent Exam Lockdown'
-$examDir = Join-Path $env:ProgramData 'PCAgent\exam'
-$snapshotPath = Join-Path $examDir 'firewall-snapshot.json'
+# Only administrators can write under HKLM, so students cannot plant or edit the restore record.
+$stateKey = 'HKLM:\SOFTWARE\PCAgent\Exam'
 $profileNames = @('Domain', 'Private', 'Public')
 
-function Protect-ExamDir {
-    # Standard users can create folders under ProgramData, so never follow a link or reuse a folder they own.
-    foreach ($path in @((Split-Path -Parent $examDir), $examDir)) {
-        $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
-        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { [IO.Directory]::Delete($path) }
-    }
-    if (Test-Path -LiteralPath $examDir) {
-        $owner = (Get-Item -LiteralPath $examDir -Force).GetAccessControl('Owner').GetOwner([Security.Principal.SecurityIdentifier]).Value
-        if ($owner -notin @('S-1-5-18', 'S-1-5-32-544')) {
-            Rename-Item -LiteralPath $examDir -NewName ('exam.untrusted-' + [guid]::NewGuid().ToString('N'))
-        }
-    }
-    New-Item -ItemType Directory -Force -Path $examDir | Out-Null
-    & icacls.exe $examDir /setowner '*S-1-5-32-544' /L /C /Q | Out-Null
-    & icacls.exe $examDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /L /C /Q | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'EXAM_DIR_ACL_FAILED' }
+function Get-SavedState {
+    (Get-ItemProperty -LiteralPath $stateKey -Name FirewallSnapshot -ErrorAction SilentlyContinue).FirewallSnapshot
 }
 
 function Get-OurRules([string]$store) {
@@ -76,8 +62,9 @@ function Get-Verification {
 }
 
 function Read-Snapshot {
-    if (-not (Test-Path -LiteralPath $snapshotPath)) { return $null }
-    $snapshot = Get-Content -LiteralPath $snapshotPath -Raw | ConvertFrom-Json
+    $saved = Get-SavedState
+    if (-not $saved) { return $null }
+    $snapshot = $saved | ConvertFrom-Json
     $valid = @('True', 'False', 'NotConfigured')
     $actions = @('Allow', 'Block', 'NotConfigured')
     foreach ($name in $profileNames) {
@@ -94,17 +81,15 @@ function Invoke-Apply($request) {
     if ($svc.Status -ne 'Running') {
         try { Start-Service -Name MpsSvc } catch { return [ordered]@{ state = 'FAILED'; detail = 'FIREWALL_SERVICE_STOPPED' } }
     }
-    Protect-ExamDir
     $snapshot = Read-Snapshot
     if (-not $snapshot) {
         # First activation: remember only the values this script will change.
         $profiles = @(Get-NetFirewallProfile -PolicyStore PersistentStore | ForEach-Object {
             [ordered]@{ name = [string]$_.Name; enabled = [string]$_.Enabled; inbound = [string]$_.DefaultInboundAction; outbound = [string]$_.DefaultOutboundAction }
         })
-        $temporary = $snapshotPath + '.tmp'
-        ([ordered]@{ createdAt = (Get-Date).ToString('o'); profiles = $profiles } | ConvertTo-Json -Depth 4) |
-            Set-Content -LiteralPath $temporary -Encoding UTF8
-        Move-Item -LiteralPath $temporary -Destination $snapshotPath -Force
+        New-Item -Path $stateKey -Force | Out-Null
+        New-ItemProperty -LiteralPath $stateKey -Name FirewallSnapshot -PropertyType String -Force `
+            -Value ([ordered]@{ createdAt = (Get-Date).ToString('o'); profiles = $profiles } | ConvertTo-Json -Depth 4 -Compress) | Out-Null
         $snapshot = Read-Snapshot
     }
     Get-OurRules 'PersistentStore' | Remove-NetFirewallRule
@@ -131,14 +116,13 @@ function Invoke-Apply($request) {
 
 function Invoke-Release {
     Get-OurRules 'PersistentStore' | Remove-NetFirewallRule
-    if (Test-Path -LiteralPath $examDir) { Protect-ExamDir }
     $snapshot = Read-Snapshot
     if ($snapshot) {
         foreach ($entry in $snapshot.profiles) {
             Set-NetFirewallProfile -PolicyStore PersistentStore -Name $entry.name -Enabled $entry.enabled `
                 -DefaultInboundAction $entry.inbound -DefaultOutboundAction $entry.outbound
         }
-        Remove-Item -LiteralPath $snapshotPath -Force
+        Remove-ItemProperty -LiteralPath $stateKey -Name FirewallSnapshot -Force
     }
     if ((Get-OurRules 'ActiveStore').Count -gt 0) { return [ordered]@{ state = 'FAILED'; detail = 'RULE_REMOVE_FAILED' } }
     [ordered]@{ state = 'OFF'; detail = '' }
@@ -151,7 +135,7 @@ try {
             $result = [ordered]@{
                 inventory = Get-Inventory
                 verification = Get-Verification
-                snapshot = (Test-Path -LiteralPath $snapshotPath)
+                snapshot = [bool](Get-SavedState)
                 rules = (Get-OurRules 'PersistentStore').Count
             }
         }

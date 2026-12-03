@@ -108,3 +108,5 @@ Verification reads `ActiveStore`: every profile enabled, the agent rules present
 ## Attempt detection (2026-12-04, after 315 field report)
 
 Browsers do not record failed navigations in history, so a blocked AI site never produced an event. While AI detection is on, hosts entries (domain and www.) point to 127.0.0.77, where the agent reads the TLS SNI or HTTP Host, counts only browser processes, repeats at most once per 60 s per host, posts the event, and locks as soon as the server accepts it. Browser network prediction and the Edge sidebar are disabled during that time to avoid locking on connections the student did not make.
+
+The restore record is stored in `HKLM\SOFTWARE\PCAgent\Exam` (value `FirewallSnapshot`), not in a ProgramData file: standard users cannot write there, so no folder ownership or link handling is needed.

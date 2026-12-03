@@ -90,8 +90,9 @@ netsh advfirewall firewall delete rule name="PCAgent Outbound" >nul 2>&1
 netsh advfirewall firewall delete rule name="PCAgent Update Cache" >nul 2>&1
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command ^
     "Get-NetFirewallRule -PolicyStore PersistentStore -Group 'PCAgent Exam Lockdown' -ErrorAction SilentlyContinue | Remove-NetFirewallRule;" ^
-    "$s = Join-Path $env:ProgramData 'PCAgent\exam\firewall-snapshot.json';" ^
-    "if (Test-Path -LiteralPath $s) { foreach ($p in (Get-Content -LiteralPath $s -Raw | ConvertFrom-Json).profiles) { Set-NetFirewallProfile -PolicyStore PersistentStore -Name $p.name -Enabled $p.enabled -DefaultInboundAction $p.inbound -DefaultOutboundAction $p.outbound }; Remove-Item -LiteralPath $s -Force }"
+    "$k = 'HKLM:\SOFTWARE\PCAgent\Exam';" ^
+    "$s = (Get-ItemProperty -LiteralPath $k -Name FirewallSnapshot -ErrorAction SilentlyContinue).FirewallSnapshot;" ^
+    "if ($s) { foreach ($p in ($s | ConvertFrom-Json).profiles) { Set-NetFirewallProfile -PolicyStore PersistentStore -Name $p.name -Enabled $p.enabled -DefaultInboundAction $p.inbound -DefaultOutboundAction $p.outbound }; Remove-ItemProperty -LiteralPath $k -Name FirewallSnapshot -Force }"
 echo [OK] Firewall rules removed if present
 
 echo [6/8] Removing install directory...
