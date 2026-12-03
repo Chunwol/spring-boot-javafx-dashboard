@@ -161,11 +161,16 @@ $uiSettings = New-ScheduledTaskSettingsSet `
     -StartWhenAvailable `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries
-$uiPrincipal = New-ScheduledTaskPrincipal -GroupId 'S-1-5-4' -LogonType Group -RunLevel Limited
+$uiPrincipal = New-ScheduledTaskPrincipal -GroupId 'S-1-5-4' -RunLevel Limited
 $null = Register-ScheduledTask -TaskPath '\' -TaskName 'PCAgentAiLockUI' `
     -Action $uiAction -Trigger $uiTrigger -Principal $uiPrincipal -Settings $uiSettings -Force
 $uiTask = Get-ScheduledTask -TaskPath '\' -TaskName 'PCAgentAiLockUI' -ErrorAction Stop
-if ($uiTask.Principal.GroupId -ne 'S-1-5-4') {
+# GroupId는 SID가 아니라 계정 이름(INTERACTIVE)으로 돌아오므로 SID로 바꿔 비교한다.
+$uiGroup = $uiTask.Principal.GroupId
+if ($uiGroup -notlike 'S-1-*') {
+    $uiGroup = (New-Object System.Security.Principal.NTAccount($uiGroup)).Translate([System.Security.Principal.SecurityIdentifier]).Value
+}
+if ($uiGroup -ne 'S-1-5-4') {
     throw "AI lock UI task principal is not the interactive users group: $($uiTask.Principal.GroupId)"
 }
 try { Start-ScheduledTask -TaskPath '\' -TaskName 'PCAgentAiLockUI' -ErrorAction Stop } catch {

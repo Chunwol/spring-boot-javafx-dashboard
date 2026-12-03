@@ -529,10 +529,10 @@ public class AgentMain {
                     + psSingleQuote(installDir.toString()) + "; "
                     + "$trigger = New-ScheduledTaskTrigger -AtLogOn; "
                     + "$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries; "
-                    + "$principal = New-ScheduledTaskPrincipal -GroupId 'S-1-5-4' -LogonType Group -RunLevel Limited; "
+                    + "$principal = New-ScheduledTaskPrincipal -GroupId 'S-1-5-4' -RunLevel Limited; "
                     + "Register-ScheduledTask -TaskName " + psSingleQuote(AI_LOCK_UI_TASK)
                     + " -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null";
-            if (runPowerShellEncoded("Interactive AI lock UI task", command, 15)) verifyAiLockUiTask();
+            if (runAiLockUiScript("Interactive AI lock UI task", command)) verifyAiLockUiTask();
         } catch (Exception e) {
             log.warn("학생 로그인 세션 잠금 UI 작업 등록 실패: {}", e.getMessage());
         }
@@ -541,9 +541,30 @@ public class AgentMain {
     private static boolean verifyAiLockUiTask() {
         String script = "$task = Get-ScheduledTask -TaskName " + psSingleQuote(AI_LOCK_UI_TASK)
                 + " -ErrorAction SilentlyContinue; if (-not $task) { exit 1 }; "
-                + "if ($task.Principal.GroupId -ne 'S-1-5-4') { exit 1 }; "
+                // GroupId는 SID가 아니라 계정 이름(INTERACTIVE)으로 돌아오므로 SID로 바꿔 비교한다.
+                + "$id = $task.Principal.GroupId; if ($id -notlike 'S-1-*') { $id = (New-Object System.Security.Principal.NTAccount($id)).Translate([System.Security.Principal.SecurityIdentifier]).Value }; "
+                + "if ($id -ne 'S-1-5-4') { exit 1 }; "
                 + "if ((@($task.Triggers).Count) -lt 1) { exit 1 }; exit 0";
-        return runPowerShellEncoded("Interactive AI lock UI task verify", script, 10);
+        return runAiLockUiScript("Interactive AI lock UI task verify", script);
+    }
+
+    /** 출력을 읽지 않으면 PowerShell이 파이프가 찬 채 멈춰 시간 초과가 되므로 버린다. */
+    private static boolean runAiLockUiScript(String description, String script) {
+        try {
+            Process process = new ProcessBuilder("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                    "-EncodedCommand", toPowerShellEncodedCommand("$ProgressPreference='SilentlyContinue'; " + script))
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            if (!process.waitFor(60, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                log.warn("{} 시간 초과", description);
+                return false;
+            }
+            if (process.exitValue() != 0) log.warn("{} 실패(exit={})", description, process.exitValue());
+            return process.exitValue() == 0;
+        } catch (Exception e) {
+            log.warn("{} 실패: {}", description, e.getMessage());
+            return false;
+        }
     }
 
     private static String resolveWatchdogScriptPath(String launcher) {
