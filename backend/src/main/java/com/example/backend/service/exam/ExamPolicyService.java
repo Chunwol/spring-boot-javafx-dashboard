@@ -44,6 +44,12 @@ public class ExamPolicyService {
     private static final Pattern DOMAIN = Pattern.compile(
             "^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$");
     private static final Pattern PROCESS = Pattern.compile("^[a-z0-9][a-z0-9 ._()+-]{0,98}$");
+    /** 정책에 넣으면 감지 즉시 강제 종료되므로, Windows와 에이전트 동작에 필요한 프로세스는 받지 않는다. */
+    private static final java.util.Set<String> PROTECTED_PROCESSES = java.util.Set.of(
+            "system.exe", "registry.exe", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe",
+            "lsass.exe", "svchost.exe", "dwm.exe", "explorer.exe", "fontdrvhost.exe", "sihost.exe", "conhost.exe",
+            "taskhostw.exe", "powershell.exe", "pwsh.exe", "cmd.exe", "java.exe", "javaw.exe", "pcagent.exe",
+            "winvnc.exe", "shdserv.exe", "shdtray.exe", "scmateclient.exe");
     private static final Pattern IPV4 = Pattern.compile("^\\d{1,3}(\\.\\d{1,3}){3}$");
     private static final Pattern IPV6 = Pattern.compile("^[0-9a-f:.]+$");
 
@@ -162,7 +168,8 @@ public class ExamPolicyService {
     static String normalizeProcess(String raw) {
         String value = raw.strip().toLowerCase(Locale.ROOT);
         if (!value.endsWith(".exe")) value = value + ".exe";
-        return value.length() <= 100 && PROCESS.matcher(value).matches() ? value : null;
+        return value.length() <= 100 && PROCESS.matcher(value).matches() && !PROTECTED_PROCESSES.contains(value)
+                ? value : null;
     }
 
     /** IPv4/IPv6 주소 또는 CIDR만 받는다. 이름 해석은 하지 않으며 지나치게 넓은 대역은 거부한다. */

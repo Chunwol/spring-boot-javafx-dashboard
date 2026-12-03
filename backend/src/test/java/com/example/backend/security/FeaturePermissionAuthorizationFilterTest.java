@@ -26,6 +26,19 @@ class FeaturePermissionAuthorizationFilterTest {
     }
 
     @Test
+    void percentEncodedPathsCannotSkipThePermissionCheck() throws Exception {
+        authenticate("PERM_NETWORK_VIEW");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/%61i-activity/5/release");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        verify(chain, never()).doFilter(request, response);
+    }
+
+    @Test
     void rejectsAnApiFromAnUncheckedFeature() throws Exception {
         authenticate("PERM_NETWORK_VIEW");
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/reports/monthly");

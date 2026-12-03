@@ -45,6 +45,14 @@ class ExamPolicyServiceTest {
     }
 
     @Test
+    void refusesToBlockWindowsOrAgentProcesses() {
+        for (String name : List.of("explorer", "lsass.exe", "WinLogon.exe", "svchost", "PCAgent", "powershell.exe")) {
+            assertThat(ExamPolicyService.normalizeProcess(name)).as(name).isNull();
+        }
+        assertThat(ExamPolicyService.normalizeProcess("Cursor")).isEqualTo("cursor.exe");
+    }
+
+    @Test
     void acceptsLiteralAddressesAndRejectsHostnamesOrHugeRanges() {
         assertThat(ExamPolicyService.normalizeAddress("10.20.0.5")).isEqualTo("10.20.0.5");
         assertThat(ExamPolicyService.normalizeAddress("10.20.0.0/16")).isEqualTo("10.20.0.0/16");

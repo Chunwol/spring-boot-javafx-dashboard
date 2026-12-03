@@ -40,7 +40,8 @@ public class FeaturePermissionAuthorizationFilter extends OncePerRequestFilter {
     }
 
     private Set<FeaturePermission> requiredPermissions(HttpServletRequest request) {
-        String path = request.getRequestURI();
+        // 컨트롤러 매핑과 같은 디코딩된 경로로 판정해야 인코딩한 URL로 검사를 건너뛸 수 없다.
+        String path = org.springframework.web.util.UrlPathHelper.defaultInstance.getPathWithinApplication(request);
         String method = request.getMethod();
         if (path == null || !path.startsWith("/api/v1/")) return null;
 

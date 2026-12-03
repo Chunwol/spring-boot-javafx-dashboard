@@ -49,7 +49,9 @@ public class AiActivityController {
                 ? "" : request.getAttribute("agentMac"));
         String key = String.valueOf(body.getOrDefault("eventKey", ""));
         if (mac.isBlank() || key.isBlank()) return ResponseEntity.badRequest().build();
-        return eventRepository.findByEventKey(key).map(ResponseEntity::ok).orElseGet(() -> {
+        return eventRepository.findByEventKey(key).map(existing -> mac.equals(existing.getMacAddress())
+                ? ResponseEntity.ok(existing)
+                : ResponseEntity.status(409).<AiActivityEvent>build()).orElseGet(() -> {
             var pc = pcRepository.findById(mac).orElse(null);
             if (pc == null) return ResponseEntity.notFound().build();
             var group = pc.getGroupId() == null ? null : classroomGroupRepository.findById(pc.getGroupId()).orElse(null);
