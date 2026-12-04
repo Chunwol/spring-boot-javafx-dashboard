@@ -53,6 +53,13 @@ if ($StopAgent) {
         Write-Warning ('Exam lockdown cleanup failed: ' + $_.Exception.Message)
     }
 }
+# Remove only the name resolution (NRPT) rules the agent added.
+try {
+    Get-DnsClientNrptRule -ErrorAction Stop | Where-Object { $_.Comment -eq 'PCAgent AI BLOCKLIST' } |
+        ForEach-Object { Remove-DnsClientNrptRule -Name $_.Name -Force }
+} catch {
+    Write-Warning ('NRPT cleanup failed: ' + $_.Exception.Message)
+}
 # Remove only the browser policy values that the agent recorded as added by itself.
 $policyMarker = Join-Path $env:ProgramData 'PCAgent\ai-browser-policy.txt'
 if (Test-Path -LiteralPath $policyMarker) {
@@ -60,6 +67,9 @@ if (Test-Path -LiteralPath $policyMarker) {
         'HKLM\SOFTWARE\Policies\Google\Chrome|NetworkPredictionOptions' = 'HKLM:\SOFTWARE\Policies\Google\Chrome'
         'HKLM\SOFTWARE\Policies\Microsoft\Edge|NetworkPredictionOptions' = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
         'HKLM\SOFTWARE\Policies\Microsoft\Edge|HubsSidebarEnabled' = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+        'HKLM\SOFTWARE\Policies\Google\Chrome|DnsOverHttpsMode' = 'HKLM:\SOFTWARE\Policies\Google\Chrome'
+        'HKLM\SOFTWARE\Policies\Microsoft\Edge|DnsOverHttpsMode' = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+        'HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS|Enabled' = 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS'
     }
     foreach ($id in @(Get-Content -LiteralPath $policyMarker)) {
         if ($known.ContainsKey($id)) {
@@ -81,6 +91,9 @@ if ($startIndexes.Count -eq 0 -and $endIndexes.Count -eq 0) { return }
 if ($startIndexes.Count -ne 1 -or $endIndexes.Count -ne 1 -or $endIndexes[0] -le $startIndexes[0]) {
     throw 'PCAgent AI hosts markers are malformed; refusing to modify the hosts file.'
 }
+
+# The hosts file is protected by antivirus software: leave it alone unless our section still blocks something.
+if (($endIndexes[0] - $startIndexes[0]) -le 1) { return }
 
 $kept = @()
 if ($startIndexes[0] -gt 0) { $kept += $lines[0..($startIndexes[0] - 1)] }

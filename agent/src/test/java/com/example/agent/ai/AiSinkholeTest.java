@@ -9,8 +9,6 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -60,21 +58,5 @@ class AiSinkholeTest {
             }
             assertNull(hosts.poll(500, TimeUnit.MILLISECONDS));
         }
-    }
-
-    @Test
-    void hostsSectionPointsDomainsAndTheirWwwNamesAtTheSinkhole() throws Exception {
-        Path file = Files.createTempFile("hosts", "");
-        Files.writeString(file, "127.0.0.1 localhost\n");
-        try {
-            HostsBlocklist.reconcile(file, List.of("chatgpt.com", "www.claude.ai"), AiSinkhole.ADDRESS);
-            String hostsText = Files.readString(file);
-            assertTrue(hostsText.contains("127.0.0.77 chatgpt.com"));
-            assertTrue(hostsText.contains("127.0.0.77 www.chatgpt.com"));
-            assertTrue(hostsText.contains(":: www.chatgpt.com"));
-            assertTrue(hostsText.contains("127.0.0.77 www.claude.ai"));
-            assertTrue(!hostsText.contains("www.www.claude.ai"));
-            assertTrue(hostsText.contains("127.0.0.1 localhost"));
-        } finally { Files.deleteIfExists(file); }
     }
 }

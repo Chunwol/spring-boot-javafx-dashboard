@@ -9,14 +9,17 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.ToIntFunction;
 
 /**
- * AI 감지 중에는 브라우저의 미리 접속(주소창 예측)과 Edge 사이드바를 꺼서,
- * 학생이 열지 않은 차단 도메인 접속이 감지되지 않게 한다. 원래 값이 있으면 건드리지 않는다.
+ * AI 감지 중에는 브라우저의 미리 접속(주소창 예측)과 Edge 사이드바를 꺼서 학생이 열지 않은 접속이 감지되지 않게 하고,
+ * 암호화 DNS(DoH)를 꺼서 NRPT 차단을 지나치지 않게 한다. 원래 값이 있으면 건드리지 않는다.
  */
 final class BrowserPolicy {
     private static final String[][] VALUES = {
-            {"HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "NetworkPredictionOptions", "2"},
-            {"HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "NetworkPredictionOptions", "2"},
-            {"HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "HubsSidebarEnabled", "0"}
+            {"HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "NetworkPredictionOptions", "REG_DWORD", "2"},
+            {"HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "NetworkPredictionOptions", "REG_DWORD", "2"},
+            {"HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "HubsSidebarEnabled", "REG_DWORD", "0"},
+            {"HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "DnsOverHttpsMode", "REG_SZ", "off"},
+            {"HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "DnsOverHttpsMode", "REG_SZ", "off"},
+            {"HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\DNSOverHTTPS", "Enabled", "REG_DWORD", "0"}
     };
 
     private final Path marker;
@@ -39,7 +42,7 @@ final class BrowserPolicy {
                 String id = value[0] + "|" + value[1];
                 if (examMode) {
                     if (added.contains(id) || reg.applyAsInt(List.of("query", value[0], "/v", value[1])) == 0) continue;
-                    if (reg.applyAsInt(List.of("add", value[0], "/v", value[1], "/t", "REG_DWORD", "/d", value[2], "/f")) == 0) {
+                    if (reg.applyAsInt(List.of("add", value[0], "/v", value[1], "/t", value[2], "/d", value[3], "/f")) == 0) {
                         added.add(id);
                     }
                 } else if (added.contains(id) && reg.applyAsInt(List.of("delete", value[0], "/v", value[1], "/f")) == 0) {

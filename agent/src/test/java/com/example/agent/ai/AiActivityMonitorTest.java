@@ -79,4 +79,41 @@ class AiActivityMonitorTest {
         assertTrue(monitor.firstInWindow("process:claude", 2_000));
         assertTrue(monitor.firstInWindow("process:cursor", 61_000));
     }
+
+    @Test
+    void killsABlockedProgramAndLocksWithoutWaitingForAHeartbeat(@TempDir Path directory) throws Exception {
+        List<String> posted = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/ai-activity/events", exchange -> {
+            posted.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            AgentConfig config = mock(AgentConfig.class);
+            when(config.getServerUrl()).thenReturn("http://127.0.0.1:" + server.getAddress().getPort());
+            when(config.getAgentToken()).thenReturn("token");
+            Path lockState = directory.resolve("ai-lock-state.json");
+            AiActivityMonitor monitor = new AiActivityMonitor(new OkHttpClient(), new ObjectMapper(), config,
+                    lockState, (clientPort, serverPort) -> false);
+            monitor.identify("AA:BB", "315-01");
+            monitor.enableForTest(List.of("chatgpt.com"));
+            List<String> killed = new java.util.ArrayList<>();
+
+            monitor.stopBlockedPrograms(java.util.stream.Stream.of(
+                    new AiActivityMonitor.Running("notepad.exe", 1_000, () -> killed.add("notepad")),
+                    new AiActivityMonitor.Running("Cursor.exe", 1_000, () -> killed.add("cursor-1")),
+                    new AiActivityMonitor.Running("cursor.exe", 2_000, () -> killed.add("cursor-2"))),
+                    List.of("cursor.exe"));
+
+            assertEquals(List.of("cursor-1", "cursor-2"), killed);
+            assertEquals(1, posted.size());
+            assertTrue(posted.get(0).contains("LOCAL_AI_PROCESS"));
+            assertTrue(posted.get(0).contains("\"processName\":\"Cursor\""));
+            assertTrue(Files.readString(lockState).contains("\"locked\":true"));
+        } finally {
+            server.stop(0);
+        }
+    }
 }

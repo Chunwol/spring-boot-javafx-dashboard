@@ -8,6 +8,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 
+import java.io.File;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -22,6 +23,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 public class AiActivityMonitor {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AiActivityMonitor.class);
     private static final List<String> DEFAULT_DOMAINS = List.of(
             "chatgpt.com", "openai.com", "claude.ai", "anthropic.com", "gemini.google.com",
             "copilot.microsoft.com", "perplexity.ai", "grok.com", "deepseek.com");
@@ -48,7 +50,11 @@ public class AiActivityMonitor {
     private final ConcurrentMap<String, Long> lastAttemptAt = new ConcurrentHashMap<>();
     private final java.util.function.BiPredicate<Integer, Integer> fromBrowser;
     private final BrowserPolicy browserPolicy;
+    private final NrptBlocklist nrpt = new NrptBlocklist();
+    private final AiDnsResponder dnsResponder = new AiDnsResponder(53);
     private AiSinkhole sinkhole;
+    private static final long PROCESS_SCAN_SECONDS = 2;
+    private java.util.concurrent.ScheduledExecutorService processWatcher;
     private volatile String macAddress;
     private volatile String hostname;
     private final Path lockStateFile;
@@ -79,18 +85,24 @@ public class AiActivityMonitor {
         warningTitle = boundedText(policy.path("warningTitle").asText(""), 60, DEFAULT_WARNING_TITLE);
         warningMessage = boundedText(policy.path("warningMessage").asText(""), 300, DEFAULT_WARNING_MESSAGE);
         Path hosts = Path.of(System.getenv().getOrDefault("WINDIR", "C:\\Windows"), "System32/drivers/etc/hosts");
-        String sinkTarget = updateSinkhole();
-        String policySignature = enabled + "|" + sinkTarget + "|" + String.join(",", blockedDomains);
+        updateSinkhole();
+        startProcessWatcher();
+        String policySignature = enabled + "|" + String.join(",", blockedDomains);
         if (!policySignature.equals(appliedPolicySignature)) {
             try {
-                HostsBlocklist.reconcile(hosts, enabled ? blockedDomains : List.of(), sinkTarget);
+                try { HostsBlocklist.removeLeftover(hosts); } catch (Exception e) {
+                    log.warn("이전 hosts 차단 줄을 지우지 못했습니다: {}", e.getMessage());
+                }
+                nrpt.apply(enabled ? blockedDomains : List.of());
                 browserPolicy.apply(enabled);
                 if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
                     Process flushDns = new ProcessBuilder("ipconfig", "/flushdns").redirectErrorStream(true).start();
                     flushDns.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
                 }
                 appliedPolicySignature = policySignature;
-            } catch (Exception ignored) { }
+            } catch (Exception e) {
+                log.warn("AI 차단 정책을 적용하지 못해 다음 하트비트에 다시 시도합니다: {}", e.getMessage());
+            }
         }
         JsonNode activeLock = heartbeatResponse.path("activeAiLock");
         boolean locked = activeLock.isObject() && !activeLock.path("releaseRequested").asBoolean(false);
@@ -101,19 +113,65 @@ public class AiActivityMonitor {
         writeLockState(locked, reason);
     }
 
-    /** 감지 중이면 접속 시도를 받을 싱크홀을 열고 hosts가 가리킬 주소를 돌려준다. 포트가 사용 중이면 차단만 한다. */
-    private synchronized String updateSinkhole() {
+    /** 감지 중에만 DNS 응답기와 접속 시도를 받는 싱크홀을 연다. 포트가 사용 중이면 차단만 되고 경고는 뜨지 않는다. */
+    private synchronized void updateSinkhole() {
         if (!enabled) {
             if (sinkhole != null) sinkhole.close();
             sinkhole = null;
-            return "0.0.0.0";
+            dnsResponder.close();
+            return;
         }
+        if (!dnsResponder.start()) log.warn("{}:53을 열지 못해 차단 도메인 접속을 감지할 수 없습니다.", AiSinkhole.ADDRESS);
         for (int[] ports : new int[][]{{443, 80}, {443}}) {
             if (sinkhole != null) break;
             AiSinkhole candidate = new AiSinkhole(ports, this::onAttempt);
             if (candidate.start()) sinkhole = candidate;
         }
-        return sinkhole == null ? "0.0.0.0" : AiSinkhole.ADDRESS;
+    }
+
+    /** 실행 중인 프로그램. 이름은 실행 파일 이름이다. */
+    record Running(String name, long startedAt, Runnable kill) { }
+
+    /** 하트비트(30초)를 기다리면 늦으므로, 감지 중에는 차단 프로그램을 따로 자주 확인한다. */
+    private synchronized void startProcessWatcher() {
+        if (!enabled || processWatcher != null) return;
+        processWatcher = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "ai-process-watcher");
+            thread.setDaemon(true);
+            return thread;
+        });
+        processWatcher.scheduleWithFixedDelay(() -> {
+            try {
+                if (enabled) stopBlockedPrograms(runningPrograms(), blockedProcesses);
+            } catch (Exception e) {
+                log.warn("AI 프로그램 확인에 실패했습니다: {}", e.getMessage());
+            }
+        }, 0, PROCESS_SCAN_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    private static java.util.stream.Stream<Running> runningPrograms() {
+        return ProcessHandle.allProcesses().flatMap(handle -> {
+            var info = handle.info();
+            return info.command().stream().map(command -> new Running(
+                    command.substring(Math.max(command.lastIndexOf('/'), command.lastIndexOf(File.separatorChar)) + 1),
+                    info.startInstant().map(Instant::toEpochMilli).orElse(System.currentTimeMillis()),
+                    handle::destroyForcibly));
+        });
+    }
+
+    /** 차단 프로그램을 끝내고, 브라우저 접속과 같이 서버가 받으면 바로 잠근다. */
+    void stopBlockedPrograms(java.util.stream.Stream<Running> running, List<String> blocked) {
+        String mac = macAddress;
+        for (Running program : running.filter(candidate -> blocked.stream().anyMatch(name ->
+                name.equalsIgnoreCase(candidate.name()))).toList()) {
+            try { program.kill().run(); } catch (Exception ignored) { }
+            String name = program.name().replaceFirst("(?i)[.]exe$", "");
+            if (mac == null || !firstInWindow("process:" + name.toLowerCase(Locale.ROOT),
+                    System.currentTimeMillis())) continue;
+            String eventKey = sendEvent(mac, hostname, "LOCAL_AI_PROCESS", name, null, program.startedAt());
+            flushPendingEvents();
+            if (!pendingEvents.containsKey(eventKey)) writeLockState(true, name);
+        }
     }
 
     void identify(String macAddress, String hostname) {
@@ -199,20 +257,6 @@ public class AiActivityMonitor {
     public void scan(String macAddress, String hostname) {
         identify(macAddress, hostname);
         if (!enabled) return;
-        try {
-            var processes = new oshi.SystemInfo().getOperatingSystem().getProcesses(
-                    process -> process.getName() != null && blockedProcesses.stream().anyMatch(name ->
-                            name.equalsIgnoreCase(process.getName()) || name.equalsIgnoreCase(process.getName() + ".exe")),
-                    java.util.Comparator.comparingInt(oshi.software.os.OSProcess::getProcessID), 100);
-            for (var process : processes) {
-                try { ProcessHandle.of(process.getProcessID()).ifPresent(ProcessHandle::destroyForcibly); }
-                catch (Exception ignored) { }
-                if (!firstInWindow("process:" + process.getName().toLowerCase(Locale.ROOT),
-                        System.currentTimeMillis())) continue;
-                sendEvent(macAddress, hostname, "LOCAL_AI_PROCESS", process.getName(), null,
-                        process.getStartTime() <= 0 ? System.currentTimeMillis() : process.getStartTime());
-            }
-        } catch (Exception ignored) { }
         Path users = Path.of(System.getenv().getOrDefault("SystemDrive", "C:") + "\\Users");
         long scanAfter = lastVisitAt.get() - 2_000;
         for (String browser : List.of("Google/Chrome/User Data", "Microsoft/Edge/User Data")) {

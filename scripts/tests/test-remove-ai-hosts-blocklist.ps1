@@ -10,6 +10,11 @@ try {
     & $helper -HostsPath $fixture
     if ([IO.File]::ReadAllText($fixture) -cne $expected) { throw 'Surrounding hosts content was not preserved.' }
 
+    $empty = "keep`n# BEGIN PCAgent AI BLOCKLIST`n# END PCAgent AI BLOCKLIST`n"
+    [IO.File]::WriteAllText($fixture, $empty, [Text.UTF8Encoding]::new($false))
+    & $helper -HostsPath $fixture
+    if ([IO.File]::ReadAllText($fixture) -cne $empty) { throw 'A section that blocks nothing must not be rewritten.' }
+
     $malformed = "keep`n# BEGIN PCAgent AI BLOCKLIST`nmissing end marker`n"
     [IO.File]::WriteAllText($fixture, $malformed, [Text.UTF8Encoding]::new($false))
     $rejected = $false
