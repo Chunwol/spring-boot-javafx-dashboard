@@ -4,6 +4,7 @@ import com.example.dto.dashboard.PcStatusDto;
 import com.example.backend.model.classroom.ClassroomGroup;
 import com.example.backend.common.exception.ConflictException;
 import com.example.backend.model.pc.PcMaster;
+import com.example.backend.repository.ai.AiActivityEventRepository;
 import com.example.backend.repository.classroom.ClassroomGroupRepository;
 import com.example.backend.repository.pc.PcMasterRepository;
 import com.example.backend.service.classroom.ClassroomResolutionService;
@@ -36,6 +37,7 @@ public class PcStatusService {
     private final PcMasterRepository pcMasterRepository;
     private final ClassroomResolutionService classroomResolutionService;
     private final ClassroomGroupRepository classroomGroupRepository;
+    private final AiActivityEventRepository aiActivityEventRepository;
 
     /**
      * Get all PC statuses for a classroom
@@ -178,8 +180,13 @@ public class PcStatusService {
 
     public List<PcStatusDto> findAll() {
         Map<Long, String> groupNames = loadGroupNameMap();
+        var locked = new java.util.HashSet<>(aiActivityEventRepository.findLockedMacAddresses());
         return pcMasterRepository.findAll().stream()
-                .map(p -> toPcStatusDtoWithGroup(p, groupNames))
+                .map(p -> {
+                    PcStatusDto dto = toPcStatusDtoWithGroup(p, groupNames);
+                    dto.setAiLocked(locked.contains(p.getMacAddress()));
+                    return dto;
+                })
                 .toList();
     }
 

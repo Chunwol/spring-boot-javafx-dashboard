@@ -51,4 +51,36 @@ class AiActivityControllerTest {
         assertThat(rejected.getBody()).isNull();
         assertThat(controller.ingest(Map.of("eventKey", "key"), owner).getBody()).isSameAs(existing);
     }
+
+    @Test
+    void releasesEveryLockInAClassroomOrOnlyOnePc() {
+        AiActivityEventRepository events = mock(AiActivityEventRepository.class);
+        AuditService audit = mock(AuditService.class);
+        AiActivityController controller = new AiActivityController(events, mock(PcMasterRepository.class),
+                mock(ClassroomGroupRepository.class), audit);
+        var admin = new org.springframework.security.authentication.TestingAuthenticationToken("admin", "x");
+        AiActivityEvent first = locked("AA:AA");
+        AiActivityEvent second = locked("AA:AA");
+        AiActivityEvent other = locked("BB:BB");
+        when(events.findByGroupIdAndLockActiveTrue(33L)).thenReturn(List.of(first, second, other));
+
+        assertThat(controller.releaseClassroom(33L, "BB:BB", admin, new MockHttpServletRequest()))
+                .isEqualTo(Map.of("released", 1L));
+        assertThat(first.isLockActive()).isTrue();
+        assertThat(other.isLockActive()).isFalse();
+        assertThat(other.getReleaseRequestedBy()).isEqualTo("admin");
+        assertThat(other.getReleaseRequestedAt()).isNotNull();
+
+        assertThat(controller.releaseClassroom(33L, null, admin, new MockHttpServletRequest()))
+                .isEqualTo(Map.of("released", 1L));
+        assertThat(first.isLockActive()).isFalse();
+        assertThat(second.isLockActive()).isFalse();
+    }
+
+    private static AiActivityEvent locked(String mac) {
+        AiActivityEvent event = new AiActivityEvent();
+        event.setMacAddress(mac);
+        event.setLockActive(true);
+        return event;
+    }
 }

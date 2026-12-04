@@ -25,6 +25,9 @@ public class PcStatusDto {
     @Schema(description = "강의실 이름", example = "강의실 101")
     private String groupName;
 
+    @Schema(description = "AI 사용 감지로 화면이 잠긴 상태", example = "false")
+    private boolean aiLocked;
+
     @Schema(description = "PC 온라인 여부", example = "true")
     private boolean online;
 

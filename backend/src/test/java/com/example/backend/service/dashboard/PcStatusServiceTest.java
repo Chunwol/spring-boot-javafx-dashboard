@@ -28,6 +28,7 @@ class PcStatusServiceTest {
     @Mock PcMasterRepository pcMasterRepository;
     @Mock ClassroomResolutionService classroomResolutionService;
     @Mock ClassroomGroupRepository classroomGroupRepository;
+    @Mock com.example.backend.repository.ai.AiActivityEventRepository aiActivityEventRepository;
     @InjectMocks PcStatusService pcStatusService;
 
     @Test
@@ -274,5 +275,17 @@ class PcStatusServiceTest {
         List<String> oldAgentActions = ReflectionTestUtils.invokeMethod(
                 pcStatusService, "resolveScmateAllowedActions", pc);
         assertThat(oldAgentActions).doesNotContain("ENABLE_PROTECTION");
+    }
+
+    @Test
+    void marksTheSeatsThatAreAiLocked() {
+        PcMaster locked = new PcMaster();
+        locked.setMacAddress("AA:AA");
+        PcMaster free = new PcMaster();
+        free.setMacAddress("BB:BB");
+        when(pcMasterRepository.findAll()).thenReturn(List.of(locked, free));
+        when(aiActivityEventRepository.findLockedMacAddresses()).thenReturn(List.of("AA:AA"));
+
+        assertThat(pcStatusService.findAll()).extracting(dto -> dto.isAiLocked()).containsExactly(true, false);
     }
 }

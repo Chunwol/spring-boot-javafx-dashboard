@@ -27,4 +27,7 @@ export const aiActivityApi = {
     return Array.isArray(result) ? result : result.content || []
   },
   release: (id: number) => api.post<AiActivityEvent>(`/ai-activity/${id}/release`, {}),
+  /** macAddress가 없으면 강의실의 잠긴 PC를 모두 해제 */
+  releaseClassroom: (groupId: number, macAddress?: string) => api.post<{ released: number }>(
+    `/ai-activity/classrooms/${groupId}/release${macAddress ? `?macAddress=${encodeURIComponent(macAddress)}` : ''}`, {}),
 }

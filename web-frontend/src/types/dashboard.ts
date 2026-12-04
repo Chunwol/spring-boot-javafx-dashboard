@@ -19,6 +19,7 @@ export interface PcStatus {
   groupId?: number | null
   groupName?: string | null
   online: boolean
+  aiLocked?: boolean
   lastSeen?: string | null
   status?: string | null
   role?: 'TEACHER' | 'STUDENT' | string | null

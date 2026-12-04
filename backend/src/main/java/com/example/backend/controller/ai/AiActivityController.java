@@ -98,6 +98,35 @@ public class AiActivityController {
         });
     }
 
+    /** 강의실의 잠긴 PC를 모두 해제한다. macAddress를 주면 그 PC만 해제한다. */
+    @PostMapping("/classrooms/{groupId}/release")
+    @PreAuthorize("isAuthenticated()")
+    public Map<String, Object> releaseClassroom(@PathVariable Long groupId,
+                                                @RequestParam(required = false) String macAddress,
+                                                Authentication authentication,
+                                                HttpServletRequest request) {
+        var events = eventRepository.findByGroupIdAndLockActiveTrue(groupId).stream()
+                .filter(event -> event.isLockActive() && (macAddress == null || macAddress.equals(event.getMacAddress())))
+                .toList();
+        requestRelease(events, authentication.getName());
+        long released = events.stream().map(AiActivityEvent::getMacAddress).distinct().count();
+        if (released > 0) {
+            auditService.log(authentication.getName(), "AI_LOCK_RELEASE_REQUESTED", "CLASSROOM",
+                    String.valueOf(groupId), "{\"pcs\":" + released + "}", request.getRemoteAddr());
+        }
+        return Map.of("released", released);
+    }
+
+    private void requestRelease(java.util.List<AiActivityEvent> events, String actor) {
+        LocalDateTime releasedAt = LocalDateTime.now();
+        for (AiActivityEvent activeEvent : events) {
+            activeEvent.setReleaseRequestedBy(actor);
+            activeEvent.setReleaseRequestedAt(releasedAt);
+            activeEvent.setLockActive(false);
+            eventRepository.save(activeEvent);
+        }
+    }
+
     @PostMapping("/{id}/release")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<AiActivityEvent> release(@PathVariable Long id,
@@ -105,14 +134,8 @@ public class AiActivityController {
                                                     HttpServletRequest request) {
         return eventRepository.findById(id).map(event -> {
             if (!event.isLockActive()) return ResponseEntity.ok(event);
-            LocalDateTime releasedAt = LocalDateTime.now();
-            for (AiActivityEvent activeEvent : eventRepository
-                    .findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(event.getMacAddress())) {
-                activeEvent.setReleaseRequestedBy(authentication.getName());
-                activeEvent.setReleaseRequestedAt(releasedAt);
-                activeEvent.setLockActive(false);
-                eventRepository.save(activeEvent);
-            }
+            requestRelease(eventRepository.findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(event.getMacAddress()),
+                    authentication.getName());
             auditService.log(authentication.getName(), "AI_LOCK_RELEASE_REQUESTED", "AI_ACTIVITY",
                     String.valueOf(id), "{}", request.getRemoteAddr());
             return ResponseEntity.ok(eventRepository.findById(id).orElse(event));

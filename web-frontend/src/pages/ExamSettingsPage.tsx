@@ -45,8 +45,10 @@ export function ExamSettingsPage() {
 function ExamRoomsTab() {
   const { hasPermission } = useAuth()
   const canEdit = hasPermission('AI_POLICY_EDIT')
+  const canRelease = hasPermission('AI_LOCK_RELEASE')
   const { showToast } = useToast()
   const queryClient = useQueryClient()
+  const [releaseRoom, setReleaseRoom] = useState<ClassroomExamSummary | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [pending, setPending] = useState<PendingToggle | null>(null)
   const rooms = useQuery({ queryKey: ['exam', 'classrooms'], queryFn: examApi.classrooms, refetchInterval: 10_000 })
@@ -60,6 +62,16 @@ function ExamRoomsTab() {
       showToast(`${room.name} ${field === 'internetLockdownEnabled' ? '인터넷 차단' : 'AI 사용 감지'}을(를) ${enabled ? '켰습니다' : '껐습니다'}.`)
     },
     onError: (error) => showToast(errorText(error, '설정을 저장하지 못했습니다.'), 'error'),
+  })
+
+  const release = useMutation({
+    mutationFn: ({ groupId, macAddress }: { groupId: number; macAddress?: string }) => aiActivityApi.releaseClassroom(groupId, macAddress),
+    onSuccess: async ({ released }) => {
+      setReleaseRoom(null)
+      await queryClient.invalidateQueries({ queryKey: ['exam'] })
+      showToast(`${released}대의 잠금 해제를 요청했습니다. PC가 다음 하트비트에서 해제합니다.`)
+    },
+    onError: (error) => showToast(errorText(error, '잠금을 해제하지 못했습니다.'), 'error'),
   })
 
   if (rooms.isLoading) return <PageLoading />
@@ -82,7 +94,7 @@ function ExamRoomsTab() {
         <td>{switchCell(room, 'aiActivityEnabled', 'AI 사용 감지')}</td>
         <td>{switchCell(room, 'internetLockdownEnabled', '인터넷 차단')}</td>
         <td>{chips.length ? <div className="exam-chips">{chips.map((chip) => <span key={chip.label} className={`status-badge ${chip.tone}`}>{chip.label}</span>)}</div> : '-'}</td>
-        <td>{room.aiLockedPcs ? <span className="status-badge offline">{room.aiLockedPcs}대 잠김</span> : '-'}</td>
+        <td>{room.aiLockedPcs ? <div className="row-actions"><span className="status-badge offline">{room.aiLockedPcs}대 잠김</span>{canRelease && <button className="button secondary" disabled={release.isPending} onClick={(event) => { event.stopPropagation(); setReleaseRoom(room) }} aria-label={`${room.name} 전체 잠금 해제`}>전체 해제</button>}</div> : '-'}</td>
         <td><div className="row-actions"><button className="icon-button bordered" onClick={(event) => { event.stopPropagation(); setSelectedId(room.groupId) }} aria-label={`${room.name} PC별 상태 보기`}><ChevronRight size={15} /></button></div></td>
       </tr>
     })}</tbody></table></div>
@@ -95,10 +107,11 @@ function ExamRoomsTab() {
         <td><span className={`status-badge ${pc.status === 'ONLINE' ? 'online' : 'offline'}`}>{pc.status === 'ONLINE' ? '온라인' : '오프라인'}</span></td>
         <td><span className={`status-badge ${lockdownStateTone(pc.lockdownState)}`}>{lockdownStateLabel(pc.lockdownState)}</span></td>
         <td>{lockdownDetailLabel(pc.lockdownDetail) || '-'}</td>
-        <td>{pc.aiLocked ? <span className="status-badge offline">잠김</span> : '-'}</td>
+        <td>{pc.aiLocked ? <div className="row-actions"><span className="status-badge offline">잠김</span>{canRelease && <button className="button secondary" disabled={release.isPending} onClick={() => release.mutate({ groupId: selected.groupId, macAddress: pc.macAddress })} aria-label={`${pc.pcName || pc.macAddress} 잠금 해제`}>잠금 해제</button>}</div> : '-'}</td>
       </tr>)}</tbody></table></div>}
     </>}
 
+    <ConfirmDialog open={Boolean(releaseRoom)} title={`${releaseRoom?.name} 전체 잠금 해제`} description={`잠긴 PC ${releaseRoom?.aiLockedPcs}대를 모두 해제합니다. AI 사용 감지가 켜져 있으면 AI 사이트 탭이나 프로그램이 남은 PC는 다시 잠길 수 있습니다.`} confirmLabel="전체 해제" busy={release.isPending} onCancel={() => setReleaseRoom(null)} onConfirm={() => releaseRoom && release.mutate({ groupId: releaseRoom.groupId })} />
     <ConfirmDialog open={Boolean(pending)} title={dialog?.title || ''} description={dialog?.description || ''} confirmLabel={dialog?.confirmLabel || '확인'} danger={Boolean(pending?.enabled)} busy={toggle.isPending} onCancel={() => setPending(null)} onConfirm={() => pending && toggle.mutate(pending)} />
   </>
 }
@@ -111,7 +124,7 @@ function toggleDialogCopy({ room, field, enabled }: PendingToggle) {
   }
   return enabled
     ? { title: `${room.name} AI 사용 감지`, confirmLabel: '감지 켜기', description: '차단 목록의 AI 사이트 접속이나 AI 프로그램 실행이 감지되면 해당 학생 PC 화면을 잠급니다. 잠금은 웹에서 해제할 때까지 유지됩니다.' }
-    : { title: `${room.name} AI 사용 감지 끄기`, confirmLabel: '감지 끄기', description: '새 감지와 사이트 차단을 멈춥니다. 이미 잠긴 PC는 감지 기록에서 따로 해제해야 합니다.' }
+    : { title: `${room.name} AI 사용 감지 끄기`, confirmLabel: '감지 끄기', description: '새 감지와 사이트 차단을 멈춥니다. 이미 잠긴 PC는 AI 잠금 열에서 해제해야 합니다.' }
 }
 
 function ExamPolicyTab() {

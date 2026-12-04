@@ -206,6 +206,11 @@ h1, h2, h3, p { margin-top: 0; }
 .pc-tile.online { color: white; background: #20bd68; }
 .pc-tile.offline { color: #8da0b8; background: #edf2f7; }
 .pc-tile.broken { color: white; background: var(--red); }
+.pc-tile.ai-locked { color: white; background: var(--red); animation: ai-lock-blink 1s ease-in-out infinite; }
+.drawer-pc-row.ai-locked { animation: ai-lock-row-blink 1s ease-in-out infinite; }
+.drawer-pc-row.ai-locked .pc-state-text { color: var(--red); font-weight: 800; }
+@keyframes ai-lock-blink { 50% { background: var(--red-soft); color: var(--red); } }
+@keyframes ai-lock-row-blink { 50% { background: var(--red-soft); } }
 
 .table-scroll { width: 100%; overflow: auto; scrollbar-gutter: stable; border: 1px solid var(--border); border-radius: 6px; }
 .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }

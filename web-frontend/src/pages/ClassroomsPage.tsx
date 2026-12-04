@@ -152,11 +152,12 @@ function RoomCard({ room, pcs, onOpen }: { room: ClassroomSummary; pcs: PcStatus
   const teachers = pcs.filter((pc) => pc.role?.toUpperCase() === 'TEACHER')
   const students = sortPcs(pcs.filter((pc) => pc.role?.toUpperCase() !== 'TEACHER'))
   const warningCount = counts.broken
+  const aiLockedCount = students.filter((pc) => pc.aiLocked).length
 
   return (
     <button className={`room-card status-${state}`} onClick={onOpen} aria-label={`${room.groupName} 상세 보기`}>
       <header className="room-card-header">
-        <div><h2>{room.groupName}</h2><p>{counts.total}/{counts.online}{warningCount > 0 && <span className="warning-count">경고 {warningCount}</span>}</p></div>
+        <div><h2>{room.groupName}</h2><p>{counts.total}/{counts.online}{warningCount > 0 && <span className="warning-count">경고 {warningCount}</span>}{aiLockedCount > 0 && <span className="warning-count">AI 잠금 {aiLockedCount}</span>}</p></div>
         <span className={`status-badge ${state}`}>{roomStatusLabel[state]}</span>
       </header>
       <div className="room-divider" />
@@ -167,8 +168,8 @@ function RoomCard({ room, pcs, onOpen }: { room: ClassroomSummary; pcs: PcStatus
         {students.map((pc) => (
           <span
             key={pc.macAddress || `${pc.pcName}-${pc.ipAddress}`}
-            className={`pc-tile ${isBrokenPc(pc) ? 'broken' : isOnlinePc(pc) ? 'online' : 'offline'}`}
-            title={`${pc.pcName} · ${pc.status || (pc.online ? 'ONLINE' : 'OFFLINE')}`}
+            className={`pc-tile ${isBrokenPc(pc) ? 'broken' : isOnlinePc(pc) ? 'online' : 'offline'}${pc.aiLocked ? ' ai-locked' : ''}`}
+            title={`${pc.pcName} · ${pc.aiLocked ? 'AI 잠금' : pc.status || (pc.online ? 'ONLINE' : 'OFFLINE')}`}
           >
             {seatLabel(pc)}
           </span>
@@ -283,10 +284,10 @@ function RoomDetail({ room, pcs, canRemote, canPowerOn, canShutdown, onClose, on
         <div className="drawer-section-title"><span>PC 목록</span><div className="segmented-control" aria-label="PC 보기 방식"><button className={viewMode === 'list' ? 'active' : ''} onClick={() => setViewMode('list')} aria-label="목록 보기"><List size={15} /></button><button className={viewMode === 'grid' ? 'active' : ''} onClick={() => setViewMode('grid')} aria-label="그리드 보기"><LayoutGrid size={15} /></button></div></div>
         <div className={viewMode === 'grid' ? 'drawer-pc-grid' : 'drawer-pc-list'}>
           {sorted.map((pc) => (
-            <div className="drawer-pc-row" key={pc.macAddress || `${pc.pcName}-${pc.ipAddress}`}>
+            <div className={`drawer-pc-row${pc.aiLocked ? ' ai-locked' : ''}`} key={pc.macAddress || `${pc.pcName}-${pc.ipAddress}`}>
               <span className={`pc-state-mark ${isBrokenPc(pc) ? 'broken' : isOnlinePc(pc) ? 'online' : 'offline'}`} />
               <div><strong title={`${pc.role?.toUpperCase() === 'TEACHER' ? '교수 PC' : `${seatLabel(pc)}번`} · ${pc.pcName}`}>{pc.role?.toUpperCase() === 'TEACHER' ? '교수 PC' : `${seatLabel(pc)}번`} · {pc.pcName}</strong><small title={`${pc.ipAddress || '-'} · ${pc.agentVersion || '버전 정보 없음'}`}>{pc.ipAddress || '-'} · {pc.agentVersion || '버전 정보 없음'}</small></div>
-              <span className="pc-state-text">{isBrokenPc(pc) ? '고장' : isOnlinePc(pc) ? '온라인' : '오프라인'}</span>
+              <span className="pc-state-text">{pc.aiLocked ? 'AI 잠금' : isBrokenPc(pc) ? '고장' : isOnlinePc(pc) ? '온라인' : '오프라인'}</span>
             </div>
           ))}
           {!sorted.length && <EmptyState message="등록된 PC가 없습니다." />}

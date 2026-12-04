@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   policy: vi.fn(),
   savePolicy: vi.fn(),
   events: vi.fn(),
+  releaseClassroom: vi.fn(),
   showToast: vi.fn(),
 }))
 
@@ -35,7 +36,7 @@ vi.mock('../features/exam/api', () => ({
 }))
 
 vi.mock('../features/aiActivity/api', () => ({
-  aiActivityApi: { events: mocks.events, release: vi.fn() },
+  aiActivityApi: { events: mocks.events, release: vi.fn(), releaseClassroom: mocks.releaseClassroom },
 }))
 
 function renderPage(path = '/settings/exam') {
@@ -64,6 +65,7 @@ describe('ExamSettingsPage', () => {
     })
     mocks.savePolicy.mockReset().mockResolvedValue({})
     mocks.events.mockReset().mockResolvedValue([])
+    mocks.releaseClassroom.mockReset().mockResolvedValue({ released: 1 })
     mocks.showToast.mockReset()
   })
 
@@ -113,6 +115,21 @@ describe('ExamSettingsPage', () => {
 
     await user.selectOptions(screen.getByRole('combobox', { name: '강의실 선택' }), '315호')
     expect(mocks.events).toHaveBeenLastCalledWith(315, { from: undefined, to: undefined })
+  })
+
+  it('releases one locked PC or, after confirming, every locked PC in a classroom', async () => {
+    mocks.pcs.mockResolvedValue([{ macAddress: 'AA:BB', pcName: '315-13', status: 'ONLINE', lockdownState: 'OFF', aiLocked: true }])
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: '315호 전체 잠금 해제' }))
+    expect(mocks.releaseClassroom).not.toHaveBeenCalled()
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '전체 해제' }))
+    expect(mocks.releaseClassroom).toHaveBeenLastCalledWith(315, undefined)
+
+    await user.click(screen.getByRole('button', { name: '315호 PC별 상태 보기' }))
+    await user.click(await screen.findByRole('button', { name: '315-13 잠금 해제' }))
+    expect(mocks.releaseClassroom).toHaveBeenLastCalledWith(315, 'AA:BB')
   })
 
   it('shows read-only state without edit permission and hides records without view permission', async () => {

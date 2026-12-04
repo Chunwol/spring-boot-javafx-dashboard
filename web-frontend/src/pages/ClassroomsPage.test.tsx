@@ -124,4 +124,24 @@ describe('ClassroomsPage', () => {
     await waitFor(() => expect(mocks.sendPcCommands).toHaveBeenCalledWith([teacher], 'PCON'))
     expect(mocks.sendRoomCommand).not.toHaveBeenCalled()
   })
+
+  it('flags the AI-locked seat on the dashboard and in the room detail', async () => {
+    const user = userEvent.setup()
+    mocks.getClassroomDashboard.mockResolvedValue({
+      fetchedAt: '2026-08-19T15:20:00+09:00',
+      rooms: [{ groupId: 102, groupName: '102호', onlinePcs: 2, totalPcs: 2, teacherPcStatus: 'ONLINE', runningCommandCount: 0 }],
+      pcs: [
+        { groupId: 102, macAddress: '00:00:00:00:00:01', pcName: '102-01', online: true, status: 'ONLINE', role: 'STUDENT', aiLocked: true },
+        { groupId: 102, macAddress: '00:00:00:00:00:02', pcName: '102-02', online: true, status: 'ONLINE', role: 'STUDENT', aiLocked: false },
+      ],
+    })
+    renderPage()
+
+    expect(await screen.findByTitle('102-01 · AI 잠금')).toHaveClass('ai-locked')
+    expect(screen.getByTitle('102-02 · ONLINE')).not.toHaveClass('ai-locked')
+    expect(screen.getByText('AI 잠금 1')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '102호 상세 보기' }))
+    expect(await screen.findAllByText('AI 잠금')).toHaveLength(1)
+  })
 })

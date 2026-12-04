@@ -23,5 +23,6 @@ public interface AiActivityEventRepository extends JpaRepository<AiActivityEvent
     List<String> findLockedMacAddresses();
 
     List<AiActivityEvent> findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(String macAddress);
+    List<AiActivityEvent> findByGroupIdAndLockActiveTrue(Long groupId);
     List<AiActivityEvent> findByMacAddressAndReleaseRequestedAtIsNotNullAndAgentReleasedAtIsNullOrderByReleaseRequestedAtDesc(String macAddress);
 }
