@@ -49,11 +49,12 @@ public class TeacherBootReset {
         }
     }
 
-    static String resetScript(String usersRoot, String dataRoot, List<String> browsers, List<String> holdOwners) {
+    /** $localAppData와 $downloads는 PowerShell 식이다. 로그온한 사용자의 경로로 실행 시점에 정해진다. */
+    static String resetScript(String localAppData, String downloads, List<String> browsers) {
         try (InputStream resource = TeacherBootReset.class.getResourceAsStream("/teacher-reset.ps1")) {
             if (resource == null) throw new IllegalStateException("teacher-reset.ps1 is missing");
-            return "$UsersRoot = " + quote(usersRoot) + "\n$DataRoot = " + quote(dataRoot)
-                    + "\n$Browsers = " + array(browsers) + "\n$HoldOwners = " + array(holdOwners) + "\n"
+            return "$LocalAppData = " + localAppData + "\n$Downloads = " + downloads
+                    + "\n$Browsers = @(" + browsers.stream().map(name -> "'" + name + "'").collect(Collectors.joining(",")) + ")\n"
                     + new String(resource.readAllBytes(), StandardCharsets.UTF_8).replace("\uFEFF", "");
         } catch (IOException e) {
             throw new IllegalStateException(e);
@@ -61,14 +62,14 @@ public class TeacherBootReset {
     }
 
     private static String registerScript() {
-        String reset = resetScript(env("SystemDrive", "C:") + "\\Users", env("ProgramData", "C:\\ProgramData") + "\\PCAgent",
-                List.of("chrome", "msedge"), List.of("*S-1-5-18", "*S-1-5-32-544"));
+        String reset = resetScript("$env:LOCALAPPDATA", "(Join-Path $env:USERPROFILE 'Downloads')",
+                List.of("chrome", "msedge"));
         return String.join("\n",
                 "$ErrorActionPreference = 'Stop'",
                 "$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "
                         + "'-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " + encode(withoutComments(reset)) + "'",
                 "$trigger = New-ScheduledTaskTrigger -AtLogOn",
-                "$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -RunLevel Highest",
+                "$principal = New-ScheduledTaskPrincipal -GroupId 'S-1-5-32-545' -RunLevel Limited",
                 "$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries"
                         + " -ExecutionTimeLimit (New-TimeSpan -Minutes 15)",
                 "Register-ScheduledTask -TaskName '" + TASK + "' -Action $action -Trigger $trigger"
@@ -88,18 +89,6 @@ public class TeacherBootReset {
 
     private static String encode(String script) {
         return Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
-    }
-
-    private static String quote(String value) {
-        return "'" + value.replace("'", "''") + "'";
-    }
-
-    private static String array(List<String> values) {
-        return "@(" + values.stream().map(TeacherBootReset::quote).collect(Collectors.joining(",")) + ")";
-    }
-
-    private static String env(String name, String fallback) {
-        return System.getenv().getOrDefault(name, fallback);
     }
 
     private static int powershell(String script) throws IOException, InterruptedException {

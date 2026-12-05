@@ -36,6 +36,9 @@ class TeacherBootResetTest {
         assertEquals(3, scripts.size());
         assertTrue(scripts.get(1).contains("Register-ScheduledTask"));
         assertTrue(scripts.get(1).contains("-AtLogOn"));
+        // 사용자 경로를 지우는 작업은 관리자 권한이 아니라 로그온한 사용자 권한으로 돈다.
+        assertTrue(scripts.get(1).contains("-GroupId 'S-1-5-32-545' -RunLevel Limited"));
+        assertFalse(scripts.get(1).contains("-UserId 'SYSTEM'"));
         assertTrue(scripts.get(2).contains("Unregister-ScheduledTask"));
         assertFalse(scripts.get(2).contains("-AtLogOn"));
     }
@@ -43,47 +46,39 @@ class TeacherBootResetTest {
     @Test
     @EnabledOnOs(OS.WINDOWS)
     void erasesBrowserDataAndParksDownloadsWithoutFollowingLinks(@TempDir Path root) throws Exception {
-        Path users = root.resolve("Users");
-        Path data = Files.createDirectories(root.resolve("PCAgent"));
+        Path local = root.resolve("USER/AppData/Local");
         Path outside = Files.createDirectories(root.resolve("outside"));
         Path precious = Files.writeString(outside.resolve("precious.txt"), "keep");
-        Path chrome = users.resolve("USER/AppData/Local/Google/Chrome/User Data");
-        Path edge = users.resolve("USER/AppData/Local/Microsoft/Edge/User Data");
+        Path chrome = local.resolve("Google/Chrome/User Data");
+        Path edge = local.resolve("Microsoft/Edge/User Data");
         Files.writeString(Files.createDirectories(chrome.resolve("Default")).resolve("Login Data"), "secret");
         Files.writeString(Files.createDirectories(edge.resolve("Default")).resolve("History"), "secret");
-        Path downloads = Files.createDirectories(users.resolve("USER/Downloads"));
+        Path downloads = Files.createDirectories(root.resolve("USER/Downloads"));
         Files.writeString(downloads.resolve("exam [1].pdf"), "paper");
         Files.writeString(downloads.resolve("desktop.ini"), "ini");
         Files.writeString(Files.createDirectories(downloads.resolve("folder")).resolve("a.txt"), "a");
         junction(chrome.resolve("link"), outside);
         junction(downloads.resolve("link"), outside);
-        // 상위 폴더를 링크로 바꿔 다른 곳을 지우게 하려는 계정
-        Path victim = Files.createDirectories(root.resolve("victim/Chrome/User Data"));
-        Files.writeString(victim.resolve("system.dll"), "keep");
-        Files.createDirectories(users.resolve("EVIL/AppData/Local"));
-        junction(users.resolve("EVIL/AppData/Local/Google"), root.resolve("victim"));
-        Path expired = Files.createDirectories(data.resolve("download-hold/20200101-000000-USER"));
+        Path hold = local.resolve("PCAgent/download-hold");
+        Path expired = Files.createDirectories(hold.resolve("20200101-000000"));
         Files.writeString(expired.resolve("old.txt"), "old");
 
-        String me = "*" + run("[Security.Principal.WindowsIdentity]::GetCurrent().User.Value").strip();
-        run(TeacherBootReset.resetScript(users.toString(), data.toString(), List.of(), List.of(me)));
+        run(TeacherBootReset.resetScript("'" + local + "'", "'" + downloads + "'", List.of()));
 
         assertFalse(Files.exists(chrome));
         assertFalse(Files.exists(edge));
         assertEquals("keep", Files.readString(precious));
-        assertTrue(Files.exists(victim.resolve("system.dll")));
         assertTrue(Files.exists(downloads.resolve("desktop.ini")));
         try (var left = Files.list(downloads)) {
             assertEquals(1, left.count());
         }
         assertFalse(Files.exists(expired));
-        try (var batches = Files.list(data.resolve("download-hold"))) {
+        try (var batches = Files.list(hold)) {
             Path batch = batches.findFirst().orElseThrow();
-            assertTrue(batch.getFileName().toString().endsWith("-USER"));
             assertEquals("paper", Files.readString(batch.resolve("exam [1].pdf")));
             assertEquals("a", Files.readString(batch.resolve("folder/a.txt")));
         }
-        assertTrue(Files.readString(data.resolve("teacher-reset.log")).contains("failed=0"));
+        assertTrue(Files.readString(local.resolve("PCAgent/teacher-reset.log")).contains("failed=0"));
     }
 
     private static void junction(Path link, Path target) throws Exception {

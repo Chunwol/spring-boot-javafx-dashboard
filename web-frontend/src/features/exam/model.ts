@@ -95,7 +95,7 @@ export function eventStatus(event: AiActivityEvent): StatusChip {
 export function toggleDialogCopy(name: string, field: keyof ClassroomExamUpdate, enabled: boolean) {
   if (field === 'teacherResetEnabled') {
     return enabled
-      ? { title: `${name} 교수PC 초기화`, confirmLabel: '초기화 켜기', description: '교수PC에 로그온할 때마다 크롬·Edge의 로그인, 방문 기록, 즐겨찾기, 저장한 비밀번호를 모두 지우고 다운로드 폴더를 비웁니다. 지운 브라우저 데이터는 되돌릴 수 없고, 다운로드 파일은 PC의 관리자 전용 폴더에 7일 보관합니다.' }
+      ? { title: `${name} 교수PC 초기화`, confirmLabel: '초기화 켜기', description: '교수PC에 로그온할 때마다 크롬·Edge의 로그인, 방문 기록, 즐겨찾기, 저장한 비밀번호를 모두 지우고 다운로드 폴더를 비웁니다. 지운 브라우저 데이터는 되돌릴 수 없고, 다운로드 파일은 그 계정의 숨김 폴더(AppData\\Local\\PCAgent\\download-hold)에 7일 보관합니다.' }
       : { title: `${name} 교수PC 초기화 끄기`, confirmLabel: '초기화 끄기', description: '다음 로그온부터 지우지 않습니다.' }
   }
   if (field === 'internetLockdownEnabled') {
