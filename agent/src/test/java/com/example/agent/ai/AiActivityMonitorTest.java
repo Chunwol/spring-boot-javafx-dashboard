@@ -116,4 +116,48 @@ class AiActivityMonitorTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void reportsASearchThatChromeWritesLateAndOnlyOnce(@TempDir Path directory) throws Exception {
+        List<String> posted = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/ai-activity/events", exchange -> {
+            posted.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            AgentConfig config = mock(AgentConfig.class);
+            when(config.getServerUrl()).thenReturn("http://127.0.0.1:" + server.getAddress().getPort());
+            when(config.getAgentToken()).thenReturn("token");
+            AiActivityMonitor monitor = new AiActivityMonitor(new OkHttpClient(), new ObjectMapper(), config,
+                    directory.resolve("state.json"), (clientPort, serverPort) -> false);
+            Path users = directory.resolve("Users");
+            monitor.usersDirectory = users;
+            monitor.enableForTest(List.of("chatgpt.com"));
+            Path profile = Files.createDirectories(users.resolve("USER/AppData/Local/Google/Chrome/User Data/Default"));
+            String database = "jdbc:sqlite:" + profile.resolve("History");
+            try (var connection = java.sql.DriverManager.getConnection(database);
+                 var statement = connection.createStatement()) {
+                statement.execute("CREATE TABLE urls(url TEXT, last_visit_time INTEGER)");
+            }
+            monitor.scan("AA:BB", "315-01");
+
+            // Chrome은 방문하고 10초쯤 지나서야 기록을 디스크에 쓴다.
+            long visitedAt = System.currentTimeMillis() - 11_000;
+            try (var connection = java.sql.DriverManager.getConnection(database);
+                 var statement = connection.createStatement()) {
+                statement.execute("INSERT INTO urls VALUES('https://search.naver.com/search.naver?query=late', "
+                        + (visitedAt * 1000L + 11_644_473_600_000_000L) + ")");
+            }
+            monitor.scan("AA:BB", "315-01");
+            monitor.scan("AA:BB", "315-01");
+
+            assertEquals(1, posted.size());
+            assertTrue(posted.get(0).contains("\"searchTerm\":\"late\""));
+        } finally {
+            server.stop(0);
+        }
+    }
 }

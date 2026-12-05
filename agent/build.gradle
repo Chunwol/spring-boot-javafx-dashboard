@@ -11,7 +11,7 @@ plugins {
 }
 
 group = 'com.example'
-version = '1.1.78'
+version = '1.1.79'
 
 tasks.named('processResources') {
     from("${rootDir}/scripts/remove-ai-hosts-blocklist.ps1")

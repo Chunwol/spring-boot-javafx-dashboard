@@ -20,7 +20,6 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 public class AiActivityMonitor {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AiActivityMonitor.class);
@@ -37,7 +36,10 @@ public class AiActivityMonitor {
     private final ObjectMapper mapper;
     private final AgentConfig config;
     private final BrowserHistoryReader historyReader = new BrowserHistoryReader();
-    private final AtomicLong lastVisitAt = new AtomicLong(System.currentTimeMillis() - 30_000);
+    // Chrome은 방문 기록을 10초쯤 뒤에 디스크에 쓰므로 넉넉히 되돌아보고, 보낸 방문은 기억해 두 번 보내지 않는다.
+    private static final long HISTORY_LOOKBACK_MS = 60_000;
+    private final ConcurrentMap<String, Long> reportedVisits = new ConcurrentHashMap<>();
+    Path usersDirectory = Path.of(System.getenv().getOrDefault("SystemDrive", "C:") + "\\Users");
     private volatile boolean enabled;
     private volatile List<String> blockedDomains = DEFAULT_DOMAINS;
     private volatile List<String> blockedProcesses = DEFAULT_PROCESSES;
@@ -268,8 +270,9 @@ public class AiActivityMonitor {
     public synchronized void scan(String macAddress, String hostname) {
         identify(macAddress, hostname);
         if (!enabled) return;
-        Path users = Path.of(System.getenv().getOrDefault("SystemDrive", "C:") + "\\Users");
-        long scanAfter = lastVisitAt.get() - 2_000;
+        Path users = usersDirectory;
+        long scanAfter = System.currentTimeMillis() - HISTORY_LOOKBACK_MS;
+        reportedVisits.values().removeIf(visitedAt -> visitedAt <= scanAfter);
         for (String browser : List.of("Google/Chrome/User Data", "Microsoft/Edge/User Data")) {
             if (!java.nio.file.Files.isDirectory(users)) break;
             try (var profiles = java.nio.file.Files.list(users)) {
@@ -277,7 +280,8 @@ public class AiActivityMonitor {
                     Path dataRoot = user.resolve("AppData/Local").resolve(browser);
                     for (BrowserHistoryReader.Visit visit : historyReader.readRecent(dataRoot, scanAfter)) {
                         if (visit.visitedAtEpochMillis() <= scanAfter) continue;
-                        lastVisitAt.accumulateAndGet(visit.visitedAtEpochMillis(), Math::max);
+                        if (reportedVisits.putIfAbsent(visit.url() + "|" + visit.visitedAtEpochMillis(),
+                                visit.visitedAtEpochMillis()) != null) continue;
                         AiUrlPolicy.host(visit.url()).ifPresent(host -> {
                             if (AiUrlPolicy.matchesDomain(host, blockedDomains)) {
                                 sendEvent(macAddress, hostname, "BROWSER_AI_DOMAIN", host, null, visit.visitedAtEpochMillis());
@@ -290,7 +294,6 @@ public class AiActivityMonitor {
                 }
             } catch (Exception ignored) { }
         }
-        lastVisitAt.set(Math.max(lastVisitAt.get(), System.currentTimeMillis() - 5_000));
         flushPendingEvents();
     }
 
