@@ -19,6 +19,8 @@ import { closeTeacherScreensOnPageExit, teacherPanelApi, teacherScreenSessions, 
 import '../features/remoteControl/screen-wall.css'
 import type { PcStatus } from '../types/dashboard'
 
+// 감독창은 시험 스위치만 다룬다. 교수PC 초기화는 관리자 화면에서만 바꾼다.
+type TeacherSwitch = Exclude<keyof ClassroomExamUpdate, 'teacherResetEnabled'>
 const TOKEN_KEY = 'teacherPanelToken'
 const REOPEN = '바탕화면의 시험 감독 아이콘으로 다시 열어 주세요.'
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback
@@ -74,14 +76,14 @@ function TeacherDashboard({ token, onExpired }: { token: string; onExpired: () =
   const queryClient = useQueryClient()
   const queryKey = ['teacher-panel', token]
   const state = useQuery({ queryKey, queryFn: () => teacherPanelApi.state(token), refetchInterval: 3_000, refetchIntervalInBackground: true })
-  const [pending, setPending] = useState<{ field: keyof ClassroomExamUpdate; enabled: boolean } | null>(null)
+  const [pending, setPending] = useState<{ field: TeacherSwitch; enabled: boolean } | null>(null)
   const [confirmRelease, setConfirmRelease] = useState(false)
   const expired = state.error instanceof ApiError && state.error.status === 401
 
   useEffect(() => { if (expired) onExpired() }, [expired, onExpired])
 
   const toggle = useMutation({
-    mutationFn: ({ field, enabled }: { field: keyof ClassroomExamUpdate; enabled: boolean }) => teacherPanelApi.update(token, { [field]: enabled }),
+    mutationFn: ({ field, enabled }: { field: TeacherSwitch; enabled: boolean }) => teacherPanelApi.update(token, { [field]: enabled }),
     onSuccess: async () => { setPending(null); await queryClient.invalidateQueries({ queryKey }); showToast('설정을 저장했습니다. PC에는 30초 안에 반영됩니다.') },
     onError: (error) => showToast(errorText(error, '설정을 저장하지 못했습니다.'), 'error'),
   })
@@ -99,7 +101,7 @@ function TeacherDashboard({ token, onExpired }: { token: string; onExpired: () =
   }
   const locked = room.pcs.filter((pc) => pc.aiLocked).length
   const dialog = pending ? toggleDialogCopy(room.name, pending.field, pending.enabled) : null
-  const switchCard = (field: keyof ClassroomExamUpdate, label: string) => <div className="teacher-switch">
+  const switchCard = (field: TeacherSwitch, label: string) => <div className="teacher-switch">
     <strong>{label}</strong>
     <span className={`status-badge ${room[field] ? 'online' : 'offline'}`}>{room[field] ? '켜짐' : '꺼짐'}</span>
     <label className="switch"><input type="checkbox" checked={Boolean(room[field])} disabled={toggle.isPending} onChange={(event) => setPending({ field, enabled: event.target.checked })} aria-label={label} /><span /></label>

@@ -51,7 +51,8 @@ public class ExamController {
         return ResponseEntity.noContent().build();
     }
 
-    public record ClassroomUpdate(Boolean aiActivityEnabled, Boolean internetLockdownEnabled) {
+    public record ClassroomUpdate(Boolean aiActivityEnabled, Boolean internetLockdownEnabled,
+                                  Boolean teacherResetEnabled) {
     }
 
     @GetMapping("/policy")
@@ -78,12 +79,12 @@ public class ExamController {
 
     @PutMapping("/classrooms/{id}")
     @PreAuthorize(WRITE)
-    @Operation(summary = "강의실 AI 감지·인터넷 차단 스위치 변경")
+    @Operation(summary = "강의실 AI 감지·인터넷 차단·교수PC 초기화 스위치 변경")
     public ResponseEntity<ClassroomGroup> updateClassroom(@PathVariable Long id, @RequestBody ClassroomUpdate body,
                                                           Authentication authentication, HttpServletRequest request) {
         if (body == null) throw new IllegalArgumentException("변경할 설정을 지정하세요.");
         return classroomService.update(id, body.aiActivityEnabled(), body.internetLockdownEnabled(),
-                        actor(authentication), request.getRemoteAddr())
+                        body.teacherResetEnabled(), actor(authentication), request.getRemoteAddr())
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }

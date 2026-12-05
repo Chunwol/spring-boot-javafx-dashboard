@@ -181,6 +181,43 @@ class ApiSmokeIntegrationTest {
     }
 
     @Test
+    void smoke_teacherResetGoesOnlyToTeacherPcsOfEnabledClassrooms() throws Exception {
+        String adminToken = loginAndGetBearerToken();
+        String mac = "AA:BB:CC:DD:EE:92";
+        String agentToken = registerAgentAndGetToken(mac, "SMOKE-RESET", "192.168.88.92", "smoke-1.0");
+        ClassroomGroup group = new ClassroomGroup();
+        group.setName("RESET-SMOKE-" + System.nanoTime());
+        group = classroomGroupRepository.save(group);
+        com.example.backend.model.classroom.ClassroomTeacherDevice device =
+                new com.example.backend.model.classroom.ClassroomTeacherDevice();
+        device.setGroupId(group.getId());
+        device.setMacAddress(mac);
+        teacherDeviceRepository.save(device);
+        teacherDeviceLookupService.evictCache();
+        Map<String, Object> heartbeat = Map.of("macAddress", mac, "hostname", "SMOKE-RESET", "ipAddress", "192.168.88.92");
+        java.util.function.Supplier<Object> reset = () -> {
+            try {
+                return parseMap(restTemplate.postForEntity(baseUrl() + "/heartbeat",
+                        jsonEntity(heartbeat, agentToken), String.class).getBody()).get("teacherReset");
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+
+        Assertions.assertEquals(Boolean.FALSE, reset.get());
+        ResponseEntity<String> toggled = restTemplate.exchange(baseUrl() + "/exam/classrooms/" + group.getId(),
+                HttpMethod.PUT, jsonBearerEntity(Map.of("teacherResetEnabled", true), adminToken), String.class);
+        Assertions.assertEquals(200, toggled.getStatusCode().value());
+        Assertions.assertEquals(Boolean.TRUE, reset.get());
+        Assertions.assertTrue(restTemplate.exchange(baseUrl() + "/exam/classrooms", HttpMethod.GET,
+                jsonBearerEntity(Map.of(), adminToken), String.class).getBody().contains("\"teacherResetEnabled\":true"));
+
+        restTemplate.exchange(baseUrl() + "/exam/classrooms/" + group.getId(), HttpMethod.PUT,
+                jsonBearerEntity(Map.of("teacherResetEnabled", false), adminToken), String.class);
+        Assertions.assertEquals(Boolean.FALSE, reset.get());
+    }
+
+    @Test
     void smoke_aiActivityPolicyStoresAndReleasesEvents() throws Exception {
         String adminToken = loginAndGetBearerToken();
         String suffix = Long.toHexString(System.nanoTime()).substring(0, 4).toUpperCase();
@@ -293,7 +330,7 @@ class ApiSmokeIntegrationTest {
         }
 
         ResponseEntity<String> toggled = restTemplate.exchange(baseUrl() + "/exam/classrooms/" + group.getId(),
-                HttpMethod.PUT, jsonBearerEntity(Map.of("aiActivityEnabled", true, "internetLockdownEnabled", true),
+                HttpMethod.PUT, jsonBearerEntity(Map.of("aiActivityEnabled", true, "internetLockdownEnabled", true, "teacherResetEnabled", true),
                         adminToken), String.class);
         Assertions.assertEquals(200, toggled.getStatusCode().value());
 
@@ -313,6 +350,8 @@ class ApiSmokeIntegrationTest {
         Assertions.assertEquals("시험 중 AI 사용 감지", aiPolicy.get("warningTitle"));
         Assertions.assertEquals(Boolean.TRUE, lockdown.get("enabled"));
         Assertions.assertEquals(List.of("10.50.0.0/16"), lockdown.get("allowedAddresses"));
+        // 학생 PC에는 교수PC 초기화를 보내지 않는다.
+        Assertions.assertEquals(Boolean.FALSE, body.get("teacherReset"));
 
         ResponseEntity<String> pcs = restTemplate.exchange(baseUrl() + "/exam/classrooms/" + group.getId() + "/pcs",
                 HttpMethod.GET, jsonBearerEntity(Map.of(), adminToken), String.class);

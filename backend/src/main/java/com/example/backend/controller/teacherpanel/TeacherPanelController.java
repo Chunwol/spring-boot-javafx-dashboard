@@ -98,7 +98,7 @@ public class TeacherPanelController {
     public State updateClassroom(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
                                  @RequestBody ClassroomUpdate body, HttpServletRequest request) {
         long groupId = panelService.authenticate(token);
-        classroomService.update(groupId, body.aiActivityEnabled(), body.internetLockdownEnabled(),
+        classroomService.update(groupId, body.aiActivityEnabled(), body.internetLockdownEnabled(), null,
                 actor(groupId), request.getRemoteAddr());
         return state(token);
     }

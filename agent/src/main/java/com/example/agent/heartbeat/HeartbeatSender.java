@@ -54,6 +54,7 @@ public class HeartbeatSender {
     private final AiActivityMonitor aiActivityMonitor;
     private final InternetLockdownManager internetLockdownManager;
     private final TeacherPanelEntry teacherPanelEntry;
+    private final com.example.agent.teacher.TeacherBootReset teacherBootReset = new com.example.agent.teacher.TeacherBootReset();
     // Process-session identity only. A changed value is not proof of an OS reboot.
     private final String agentSessionId;
     private final long systemBootTimeEpochSeconds;
@@ -339,6 +340,7 @@ public class HeartbeatSender {
                 internetLockdownManager.onHeartbeatPolicy(node.path("internetLockdown"));
                 aiActivityMonitor.applyServerState(node);
                 teacherPanelEntry.apply(node.path("teacherPanel").asBoolean(false));
+                teacherBootReset.apply(node.path("teacherReset").asBoolean(false));
                 aiActivityMonitor.scan(effectiveMac, effectiveHostname);
                 JsonNode cmd = node.get("command");
                 if (cmd != null && !cmd.isNull()) {

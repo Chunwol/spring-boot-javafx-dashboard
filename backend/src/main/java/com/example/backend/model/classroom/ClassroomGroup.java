@@ -47,4 +47,8 @@ public class ClassroomGroup {
     /** 시험용 인터넷 차단. 교사가 웹에서 끄기 전까지 에이전트가 유지·재적용한다. */
     @Column(name = "internet_lockdown_enabled", nullable = false)
     private boolean internetLockdownEnabled;
+
+    /** 교수PC에서 로그온할 때 크롬·Edge 데이터와 다운로드를 초기화한다. */
+    @Column(name = "teacher_reset_enabled", nullable = false)
+    private boolean teacherResetEnabled;
 }

@@ -334,6 +334,8 @@ public class HeartbeatService {
         response.put("internetLockdown", examPolicyService.agentLockdownPolicy(
                 examGroup != null && examGroup.isInternetLockdownEnabled()));
         response.put("teacherPanel", teacherPanelService.available(mac));
+        response.put("teacherReset", !policyTarget && pc.getGroupId() != null && classroomGroupRepository
+                .findById(pc.getGroupId()).map(ClassroomGroup::isTeacherResetEnabled).orElse(false));
         aiActivityEventRepository.findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(mac).stream()
                     .findFirst().ifPresent(event -> response.put("activeAiLock", Map.of(
                             "eventId", event.getId(), "eventKey", event.getEventKey(),

@@ -22,6 +22,7 @@ export interface ClassroomExamSummary {
   onlinePcs: number
   aiLockedPcs: number
   lockdownStates: Record<string, number>
+  teacherResetEnabled: boolean
 }
 
 export interface PcExamStatus {
@@ -34,7 +35,7 @@ export interface PcExamStatus {
   aiLocked: boolean
 }
 
-export type ClassroomExamUpdate = { aiActivityEnabled?: boolean; internetLockdownEnabled?: boolean }
+export type ClassroomExamUpdate = { aiActivityEnabled?: boolean; internetLockdownEnabled?: boolean; teacherResetEnabled?: boolean }
 
 export const examApi = {
   policy: () => api.get<ExamPolicy>('/exam/policy'),

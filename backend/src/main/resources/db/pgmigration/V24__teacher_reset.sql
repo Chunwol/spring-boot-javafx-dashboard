@@ -1,0 +1,1 @@
+ALTER TABLE classroom_groups ADD COLUMN IF NOT EXISTS teacher_reset_enabled BOOLEAN NOT NULL DEFAULT FALSE;

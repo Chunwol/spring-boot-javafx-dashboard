@@ -93,6 +93,11 @@ export function eventStatus(event: AiActivityEvent): StatusChip {
 }
 
 export function toggleDialogCopy(name: string, field: keyof ClassroomExamUpdate, enabled: boolean) {
+  if (field === 'teacherResetEnabled') {
+    return enabled
+      ? { title: `${name} 교수PC 초기화`, confirmLabel: '초기화 켜기', description: '교수PC에 로그온할 때마다 크롬·Edge의 로그인, 방문 기록, 즐겨찾기, 저장한 비밀번호를 모두 지우고 다운로드 폴더를 비웁니다. 지운 브라우저 데이터는 되돌릴 수 없고, 다운로드 파일은 PC의 관리자 전용 폴더에 7일 보관합니다.' }
+      : { title: `${name} 교수PC 초기화 끄기`, confirmLabel: '초기화 끄기', description: '다음 로그온부터 지우지 않습니다.' }
+  }
   if (field === 'internetLockdownEnabled') {
     return enabled
       ? { title: `${name} 인터넷 차단`, confirmLabel: '차단 켜기', description: '학생 PC의 Windows 방화벽을 켜고 관제 서버·SCMATE·DNS/DHCP·강의실 내부망과 허용 주소를 제외한 외부 연결을 막습니다. 기존 방화벽 규칙은 그대로 두며, 끄기 전까지 재부팅 후에도 다시 적용됩니다.' }

@@ -59,7 +59,7 @@ describe('ExamSettingsPage', () => {
     mocks.permissions = new Set(['AI_POLICY_EDIT', 'AI_ACTIVITY_VIEW', 'AI_LOCK_RELEASE'])
     mocks.classrooms.mockReset().mockResolvedValue([{
       groupId: 315, name: '315호', aiActivityEnabled: true, internetLockdownEnabled: false,
-      studentPcs: 40, onlinePcs: 38, aiLockedPcs: 1, lockdownStates: { OFF: 38 },
+      studentPcs: 40, onlinePcs: 38, aiLockedPcs: 1, lockdownStates: { OFF: 38 }, teacherResetEnabled: false,
     }])
     mocks.updateClassroom.mockReset().mockResolvedValue({})
     mocks.pcs.mockReset().mockResolvedValue([])
@@ -86,6 +86,19 @@ describe('ExamSettingsPage', () => {
 
     await user.click(within(dialog).getByRole('button', { name: '차단 켜기' }))
     expect(mocks.updateClassroom).toHaveBeenCalledWith(315, { internetLockdownEnabled: true })
+  })
+
+  it('warns what gets erased before turning on the teacher PC reset', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('checkbox', { name: '315호 교수PC 초기화' }))
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog).toHaveTextContent('저장한 비밀번호')
+    expect(dialog).toHaveTextContent('7일')
+
+    await user.click(within(dialog).getByRole('button', { name: '초기화 켜기' }))
+    expect(mocks.updateClassroom).toHaveBeenCalledWith(315, { teacherResetEnabled: true })
   })
 
   it('saves the policy as cleaned lists', async () => {

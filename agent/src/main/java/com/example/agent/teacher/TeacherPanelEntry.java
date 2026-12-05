@@ -140,7 +140,7 @@ public class TeacherPanelEntry {
                     ForEach-Object { Join-Path $_ 'Microsoft\\Edge\\Application\\msedge.exe' } |
                     Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
                 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
-                if ($edge) { $link.TargetPath = $edge; $link.Arguments = "--app=$url" }
+                if ($edge) { $link.TargetPath = $edge; $link.Arguments = "--app=$url --no-first-run" }
                 else { $link.TargetPath = "$env:SystemRoot\\explorer.exe"; $link.Arguments = $url }
                 $link.Save()
                 """.formatted(port);

@@ -36,7 +36,8 @@ public class ExamClassroomService {
 
     public record ClassroomExamSummary(Long groupId, String name, boolean aiActivityEnabled,
                                        boolean internetLockdownEnabled, int studentPcs, int onlinePcs,
-                                       int aiLockedPcs, Map<String, Integer> lockdownStates) {
+                                       int aiLockedPcs, Map<String, Integer> lockdownStates,
+                                       boolean teacherResetEnabled) {
     }
 
     public record PcExamStatus(String macAddress, String pcName, String ipAddress, String status,
@@ -63,7 +64,8 @@ public class ExamClassroomService {
             }
             int aiLocked = (int) pcs.stream().filter(pc -> locked.contains(pc.getMacAddress())).count();
             return new ClassroomExamSummary(group.getId(), group.getName(), group.isAiActivityEnabled(),
-                    group.isInternetLockdownEnabled(), pcs.size(), online, aiLocked, states);
+                    group.isInternetLockdownEnabled(), pcs.size(), online, aiLocked, states,
+                    group.isTeacherResetEnabled());
         }).toList();
     }
 
@@ -83,8 +85,8 @@ public class ExamClassroomService {
     /** null 값은 변경하지 않는다. 실제로 바뀐 스위치만 감사 기록을 남긴다. */
     @Transactional
     public Optional<ClassroomGroup> update(Long groupId, Boolean aiActivityEnabled, Boolean internetLockdownEnabled,
-                                           String actor, String ipAddress) {
-        if (aiActivityEnabled == null && internetLockdownEnabled == null) {
+                                           Boolean teacherResetEnabled, String actor, String ipAddress) {
+        if (aiActivityEnabled == null && internetLockdownEnabled == null && teacherResetEnabled == null) {
             throw new IllegalArgumentException("변경할 설정을 지정하세요.");
         }
         return groupRepository.findById(groupId).map(group -> {
@@ -97,6 +99,11 @@ public class ExamClassroomService {
                 group.setInternetLockdownEnabled(internetLockdownEnabled);
                 auditService.log(actor, "INTERNET_LOCKDOWN_CHANGED", "CLASSROOM", String.valueOf(groupId),
                         "{\"enabled\":" + internetLockdownEnabled + "}", ipAddress);
+            }
+            if (teacherResetEnabled != null && group.isTeacherResetEnabled() != teacherResetEnabled) {
+                group.setTeacherResetEnabled(teacherResetEnabled);
+                auditService.log(actor, "TEACHER_PC_RESET_CHANGED", "CLASSROOM", String.valueOf(groupId),
+                        "{\"enabled\":" + teacherResetEnabled + "}", ipAddress);
             }
             return groupRepository.save(group);
         });
