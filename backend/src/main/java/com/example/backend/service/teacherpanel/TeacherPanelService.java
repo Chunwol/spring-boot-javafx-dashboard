@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 교수PC 감독창의 인증. 등록된 교수PC(MAC 일치)만 1회용 코드를 받고,
@@ -118,19 +119,13 @@ public class TeacherPanelService {
                     "바탕화면의 시험 감독 아이콘으로 다시 열어 주세요.", 403);
         }
         Instant now = clock.instant();
-        Failures state = failures.get(grant.groupId());
-        if (state != null && state.lockedUntil() != null && now.isBefore(state.lockedUntil())) {
+        if (!reserveAttempt(grant.groupId(), now)) {
             throw new ApplicationException("TEACHER_PANEL_LOCKED",
                     "비밀번호를 여러 번 틀렸습니다. 잠시 후 다시 시도하세요.", 429);
         }
         String hash = repository.findById(TeacherPanelSettings.SINGLETON_ID)
                 .map(TeacherPanelSettings::getPasswordHash).orElse(null);
         if (hash == null || password == null || !passwordEncoder.matches(password, hash)) {
-            failures.merge(grant.groupId(), new Failures(1, null), (previous, one) -> {
-                int count = previous.lockedUntil() != null && !now.isBefore(previous.lockedUntil())
-                        ? 1 : previous.count() + 1;
-                return new Failures(count, count >= MAX_FAILURES ? now.plus(LOCKOUT) : null);
-            });
             throw new ApplicationException("TEACHER_PANEL_BAD_PASSWORD", "비밀번호가 맞지 않습니다.", 403);
         }
         failures.remove(grant.groupId());
@@ -139,6 +134,23 @@ public class TeacherPanelService {
         String token = randomToken();
         sessions.put(token, new Grant(grant.groupId(), now.plus(SESSION_TTL)));
         return new Session(token, grant.groupId());
+    }
+
+    /**
+     * 비밀번호를 확인하기 전에 시도 1회를 먼저 센다. 확인한 뒤에 세면 동시에 보낸 요청이 제한을 지나간다.
+     * 성공하면 {@link #login}이 횟수를 지운다.
+     */
+    private boolean reserveAttempt(long groupId, Instant now) {
+        AtomicBoolean allowed = new AtomicBoolean();
+        failures.compute(groupId, (id, previous) -> {
+            boolean expired = previous != null && previous.lockedUntil() != null
+                    && !now.isBefore(previous.lockedUntil());
+            if (previous != null && previous.lockedUntil() != null && !expired) return previous;
+            int count = previous == null || expired ? 1 : previous.count() + 1;
+            allowed.set(true);
+            return new Failures(count, count >= MAX_FAILURES ? now.plus(LOCKOUT) : null);
+        });
+        return allowed.get();
     }
 
     /** 세션이 다루는 강의실 ID. 없거나 만료면 401. */

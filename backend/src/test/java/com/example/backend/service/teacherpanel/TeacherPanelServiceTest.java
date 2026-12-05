@@ -8,6 +8,7 @@ import com.example.backend.service.classroom.TeacherDeviceLookupService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -26,6 +27,9 @@ class TeacherPanelServiceTest {
 
     private Instant now = Instant.parse("2026-12-04T00:00:00Z");
     private TeacherPanelService service;
+    private int passwordChecks;
+    private Runnable duringPasswordCheck = () -> {
+    };
 
     @BeforeEach
     void setUp() {
@@ -41,7 +45,16 @@ class TeacherPanelServiceTest {
             @Override public Clock withZone(ZoneId zone) { return this; }
             @Override public Instant instant() { return now; }
         };
-        service = new TeacherPanelService(repository, lookup, new BCryptPasswordEncoder(4),
+        BCryptPasswordEncoder bcrypt = new BCryptPasswordEncoder(4);
+        PasswordEncoder encoder = new PasswordEncoder() {
+            @Override public String encode(CharSequence raw) { return bcrypt.encode(raw); }
+            @Override public boolean matches(CharSequence raw, String encoded) {
+                passwordChecks++;
+                duringPasswordCheck.run();
+                return bcrypt.matches(raw, encoded);
+            }
+        };
+        service = new TeacherPanelService(repository, lookup, encoder,
                 mock(AuditService.class), clock);
     }
 
@@ -85,6 +98,22 @@ class TeacherPanelServiceTest {
                         error -> assertThat(error.getMessage()).contains("잠시"));
         now = now.plus(TeacherPanelService.LOCKOUT).plusSeconds(1);
         assertThat(service.login(service.createLaunchCode(TEACHER), "secret1").groupId()).isEqualTo(33L);
+    }
+
+    @Test
+    void countsAttemptsThatArriveWhileAnotherIsStillBeingChecked() {
+        service.setPassword("secret1", "admin", "ip");
+        String code = service.createLaunchCode(TEACHER);
+        // 검사 중에 다음 요청이 또 들어오는 상황을 재귀 호출로 만든다.
+        duringPasswordCheck = () -> {
+            if (passwordChecks < 20) {
+                assertThatThrownBy(() -> service.login(code, "wrong")).isInstanceOf(ApplicationException.class);
+            }
+        };
+
+        assertThatThrownBy(() -> service.login(code, "wrong")).isInstanceOf(ApplicationException.class);
+
+        assertThat(passwordChecks).isEqualTo(TeacherPanelService.MAX_FAILURES);
     }
 
     @Test

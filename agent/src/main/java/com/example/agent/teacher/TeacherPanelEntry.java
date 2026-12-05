@@ -16,7 +16,7 @@ import java.net.InetSocketAddress;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
-import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /**
  * 교수PC의 "시험 감독" 진입점. 서버가 교수PC라고 알려줄 때만 127.0.0.1에 작은 HTTP 서버를 열고
@@ -24,27 +24,24 @@ import java.util.function.Consumer;
  * 에이전트 토큰은 브라우저에 넘기지 않으며, 감독창은 비밀번호를 따로 확인한다.
  */
 public class TeacherPanelEntry {
-    static final int DEFAULT_PORT = 47831;
     private static final Logger log = LoggerFactory.getLogger(TeacherPanelEntry.class);
 
     private final OkHttpClient httpClient;
     private final ObjectMapper mapper;
     private final AgentConfig config;
-    private final int requestedPort;
-    private final Consumer<Boolean> shortcut;
+    /** 아이콘이 가리킬 포트를 받는다. -1이면 아이콘을 지운다. */
+    private final IntConsumer shortcut;
     private HttpServer server;
     private Boolean applied;
 
     public TeacherPanelEntry(OkHttpClient httpClient, ObjectMapper mapper, AgentConfig config) {
-        this(httpClient, mapper, config, DEFAULT_PORT, TeacherPanelEntry::writeShortcut);
+        this(httpClient, mapper, config, TeacherPanelEntry::writeShortcut);
     }
 
-    TeacherPanelEntry(OkHttpClient httpClient, ObjectMapper mapper, AgentConfig config,
-                      int requestedPort, Consumer<Boolean> shortcut) {
+    TeacherPanelEntry(OkHttpClient httpClient, ObjectMapper mapper, AgentConfig config, IntConsumer shortcut) {
         this.httpClient = httpClient;
         this.mapper = mapper;
         this.config = config;
-        this.requestedPort = requestedPort;
         this.shortcut = shortcut;
     }
 
@@ -53,7 +50,8 @@ public class TeacherPanelEntry {
         if (applied != null && applied == enabled) return;
         try {
             if (enabled) {
-                server = HttpServer.create(new InetSocketAddress("127.0.0.1", requestedPort), 0);
+                // 포트를 고정하면 다른 프로그램이 먼저 차지해 가짜 비밀번호 화면을 띄울 수 있어 매번 새로 받는다.
+                server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
                 server.createContext("/", this::handle);
                 server.start();
             } else if (server != null) {
@@ -61,7 +59,7 @@ public class TeacherPanelEntry {
                 server = null;
             }
             // 처음 받은 false에서도 호출해 이전에 남은 아이콘을 지운다.
-            shortcut.accept(enabled);
+            shortcut.accept(port());
             applied = enabled;
         } catch (IOException e) {
             log.warn("교수PC 감독창 진입점을 열지 못했습니다: {}", e.getMessage());
@@ -120,11 +118,11 @@ public class TeacherPanelEntry {
     }
 
     /** 공용 바탕화면의 아이콘을 만들거나 지운다. Edge가 있으면 앱 창으로 연다. */
-    private static void writeShortcut(boolean enabled) {
+    private static void writeShortcut(int port) {
         if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return;
         try {
             new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand",
-                    Base64.getEncoder().encodeToString(shortcutScript(enabled).getBytes(StandardCharsets.UTF_16LE)))
+                    Base64.getEncoder().encodeToString(shortcutScript(port).getBytes(StandardCharsets.UTF_16LE)))
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .start();
@@ -133,9 +131,9 @@ public class TeacherPanelEntry {
         }
     }
 
-    static String shortcutScript(boolean enabled) {
+    static String shortcutScript(int port) {
         String path = "$path = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) '시험 감독.lnk'\n";
-        if (!enabled) return path + "Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue\n";
+        if (port < 0) return path + "Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue\n";
         return path + """
                 $url = 'http://127.0.0.1:%d/'
                 $edge = @(${env:ProgramFiles(x86)}, $env:ProgramFiles) |
@@ -145,6 +143,6 @@ public class TeacherPanelEntry {
                 if ($edge) { $link.TargetPath = $edge; $link.Arguments = "--app=$url" }
                 else { $link.TargetPath = "$env:SystemRoot\\explorer.exe"; $link.Arguments = $url }
                 $link.Save()
-                """.formatted(DEFAULT_PORT);
+                """.formatted(port);
     }
 }

@@ -32,12 +32,16 @@ class TeacherPanelEntryTest {
         AgentConfig config = new AgentConfig();
         config.setServerUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/");
         config.setAgentToken("agent-token");
-        List<Boolean> shortcuts = new ArrayList<>();
+        List<Integer> shortcuts = new ArrayList<>();
         TeacherPanelEntry entry = new TeacherPanelEntry(new OkHttpClient(), new ObjectMapper(), config,
-                0, shortcuts::add);
+                shortcuts::add);
         try {
             entry.apply(true);
             entry.apply(true);
+            int port = entry.port();
+            // 아이콘은 실제로 열린 포트를 가리켜야 한다. 고정 포트는 다른 프로그램이 먼저 차지할 수 있다.
+            assertEquals(List.of(port), shortcuts);
+            assertTrue(TeacherPanelEntry.shortcutScript(port).contains("http://127.0.0.1:" + port + "/"));
             String ok = request(entry.port(), "127.0.0.1:" + entry.port());
             assertTrue(ok.startsWith("HTTP/1.1 302"), ok);
             assertTrue(ok.contains("/teacher#code=one-time"), ok);
@@ -50,7 +54,7 @@ class TeacherPanelEntryTest {
             entry.apply(false);
             entry.apply(false);
             assertEquals(-1, entry.port());
-            assertEquals(List.of(true, false), shortcuts);
+            assertEquals(List.of(port, -1), shortcuts);
         } finally {
             entry.apply(false);
             server.stop(0);
