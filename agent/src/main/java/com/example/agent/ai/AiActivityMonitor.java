@@ -279,7 +279,8 @@ public class AiActivityMonitor {
                 for (Path user : profiles.filter(java.nio.file.Files::isDirectory).toList()) {
                     Path dataRoot = user.resolve("AppData/Local").resolve(browser);
                     for (BrowserHistoryReader.Visit visit : historyReader.readRecent(dataRoot, scanAfter)) {
-                        if (visit.visitedAtEpochMillis() <= scanAfter) continue;
+                        if (visit.visitedAtEpochMillis() <= scanAfter
+                                || visit.visitedAtEpochMillis() > System.currentTimeMillis() + HISTORY_LOOKBACK_MS) continue;
                         if (reportedVisits.putIfAbsent(visit.url() + "|" + visit.visitedAtEpochMillis(),
                                 visit.visitedAtEpochMillis()) != null) continue;
                         AiUrlPolicy.host(visit.url()).ifPresent(host -> {

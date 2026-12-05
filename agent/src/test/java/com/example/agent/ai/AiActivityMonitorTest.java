@@ -151,6 +151,12 @@ class AiActivityMonitorTest {
                 statement.execute("INSERT INTO urls VALUES('https://search.naver.com/search.naver?query=late', "
                         + (visitedAt * 1000L + 11_644_473_600_000_000L) + ")");
             }
+            // 미래 시각으로 꾸민 방문은 보내지도 기억하지도 않는다.
+            try (var connection = java.sql.DriverManager.getConnection(database);
+                 var statement = connection.createStatement()) {
+                statement.execute("INSERT INTO urls VALUES('https://search.naver.com/search.naver?query=future', "
+                        + ((System.currentTimeMillis() + 3_600_000) * 1000L + 11_644_473_600_000_000L) + ")");
+            }
             monitor.scan("AA:BB", "315-01");
             monitor.scan("AA:BB", "315-01");
 
