@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { Bot, CalendarDays, ChevronRight, Globe, MessageSquareWarning, RefreshCw, RotateCcw, Save } from 'lucide-react'
+import { Bot, CalendarDays, ChevronRight, Globe, KeyRound, MessageSquareWarning, RefreshCw, RotateCcw, Save } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState, PageError, PageLoading } from '../components/ui/PageState'
@@ -16,6 +16,7 @@ import {
   lockdownStateTone,
   lockdownSummary,
   parseLines,
+  toggleDialogCopy,
 } from '../features/exam/model'
 import { formatDateTime } from '../features/files/model'
 
@@ -83,7 +84,7 @@ function ExamRoomsTab() {
     if (!canEdit) return <span className={`status-badge ${enabled ? 'online' : 'offline'}`}>{enabled ? '켜짐' : '꺼짐'}</span>
     return <label className="switch" onClick={(event) => event.stopPropagation()}><input type="checkbox" checked={enabled} disabled={toggle.isPending} onChange={(event) => setPending({ room, field, enabled: event.target.checked })} aria-label={`${room.name} ${label}`} /><span /></label>
   }
-  const dialog = pending ? toggleDialogCopy(pending) : null
+  const dialog = pending ? toggleDialogCopy(pending.room.name, pending.field, pending.enabled) : null
 
   return <>
     <div className="table-scroll"><table className="data-table"><thead><tr><th>강의실</th><th>학생 PC (온라인/전체)</th><th>AI 사용 감지</th><th>인터넷 차단</th><th>차단 적용 현황</th><th>AI 잠금</th><th aria-label="상세" /></tr></thead><tbody>{rooms.data.map((room) => {
@@ -114,17 +115,6 @@ function ExamRoomsTab() {
     <ConfirmDialog open={Boolean(releaseRoom)} title={`${releaseRoom?.name} 전체 잠금 해제`} description={`잠긴 PC ${releaseRoom?.aiLockedPcs}대를 모두 해제합니다. AI 사용 감지가 켜져 있으면 AI 사이트 탭이나 프로그램이 남은 PC는 다시 잠길 수 있습니다.`} confirmLabel="전체 해제" busy={release.isPending} onCancel={() => setReleaseRoom(null)} onConfirm={() => releaseRoom && release.mutate({ groupId: releaseRoom.groupId })} />
     <ConfirmDialog open={Boolean(pending)} title={dialog?.title || ''} description={dialog?.description || ''} confirmLabel={dialog?.confirmLabel || '확인'} danger={Boolean(pending?.enabled)} busy={toggle.isPending} onCancel={() => setPending(null)} onConfirm={() => pending && toggle.mutate(pending)} />
   </>
-}
-
-function toggleDialogCopy({ room, field, enabled }: PendingToggle) {
-  if (field === 'internetLockdownEnabled') {
-    return enabled
-      ? { title: `${room.name} 인터넷 차단`, confirmLabel: '차단 켜기', description: '학생 PC의 Windows 방화벽을 켜고 관제 서버·SCMATE·DNS/DHCP·강의실 내부망과 허용 주소를 제외한 외부 연결을 막습니다. 기존 방화벽 규칙은 그대로 두며, 끄기 전까지 재부팅 후에도 다시 적용됩니다.' }
-      : { title: `${room.name} 인터넷 차단 해제`, confirmLabel: '차단 끄기', description: '에이전트가 추가한 차단 규칙만 지우고 방화벽을 차단 전 상태로 되돌립니다.' }
-  }
-  return enabled
-    ? { title: `${room.name} AI 사용 감지`, confirmLabel: '감지 켜기', description: '차단 목록의 AI 사이트 접속이나 AI 프로그램 실행이 감지되면 해당 학생 PC 화면을 잠급니다. 잠금은 웹에서 해제할 때까지 유지됩니다.' }
-    : { title: `${room.name} AI 사용 감지 끄기`, confirmLabel: '감지 끄기', description: '새 감지와 사이트 차단을 멈춥니다. 이미 잠긴 PC는 AI 잠금 열에서 해제해야 합니다.' }
 }
 
 function ExamPolicyTab() {
@@ -182,12 +172,32 @@ function ExamPolicyTab() {
           <label className="command-form-field full">안내 문구<textarea value={warningMessage} onChange={(event) => setWarningMessage(event.target.value)} readOnly={!canEdit} maxLength={300} rows={3} /></label>
         </div>
       </section>
+      <TeacherPanelPasswordSection canEdit={canEdit} />
     </div>
     <div className="command-form-actions">
       <span className="exam-policy-meta">{policy.data?.updatedAt ? `마지막 저장 ${formatDateTime(policy.data.updatedAt)} · ${policy.data.updatedBy || '-'}` : '아직 저장한 적이 없어 기본 목록을 사용 중입니다.'}</span>
       {canEdit && <><button type="button" className="button secondary" onClick={resetDraft} disabled={save.isPending}><RotateCcw size={16} />되돌리기</button><button type="button" className="button primary" onClick={() => save.mutate()} disabled={save.isPending}><Save size={16} />{save.isPending ? '저장 중' : '저장'}</button></>}
     </div>
   </>
+}
+
+function TeacherPanelPasswordSection({ canEdit }: { canEdit: boolean }) {
+  const { showToast } = useToast()
+  const queryClient = useQueryClient()
+  const [password, setPassword] = useState('')
+  const status = useQuery({ queryKey: ['exam', 'teacher-panel'], queryFn: examApi.teacherPanel })
+  const save = useMutation({
+    mutationFn: () => examApi.setTeacherPanelPassword(password),
+    onSuccess: async () => { setPassword(''); await queryClient.invalidateQueries({ queryKey: ['exam', 'teacher-panel'] }); showToast('감독창 비밀번호를 바꿨습니다. 열려 있던 감독창은 다시 입력해야 합니다.') },
+    onError: (error) => showToast(errorText(error, '비밀번호를 저장하지 못했습니다.'), 'error'),
+  })
+
+  return <section className="settings-section"><header><span className="summary-icon"><KeyRound size={19} /></span><div><h2>교수PC 감독창 비밀번호</h2><p>{status.data?.passwordConfigured ? '설정되어 있습니다. 등록된 교수PC의 바탕화면 시험 감독 아이콘에서 사용합니다.' : '아직 설정하지 않아 감독창이 꺼져 있습니다. 설정하면 등록된 교수PC(MAC 등록 필요)에 아이콘이 생깁니다.'}</p></div></header>
+    {canEdit && <form className="toolbar-actions" onSubmit={(event) => { event.preventDefault(); save.mutate() }}>
+      <label className="toolbar-search"><KeyRound size={16} /><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} aria-label="새 감독창 비밀번호" placeholder="새 비밀번호 (4자 이상)" autoComplete="new-password" maxLength={64} /></label>
+      <button type="submit" className="button secondary" disabled={password.length < 4 || save.isPending}>비밀번호 저장</button>
+    </form>}
+  </section>
 }
 
 function ExamEventsTab() {

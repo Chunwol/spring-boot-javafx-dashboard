@@ -48,6 +48,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/v1/heartbeat",          // 하트비트 수신
                         "/api/v1/heartbeat/**",        // 하트비트 하위 경로
                         "/api/v1/ai-activity/events",  // AI activity event ingestion
+                        "/api/v1/teacher-panel/launch", // 교수PC 감독창 1회용 코드
                         "/api/v1/agent/commands/**",   // 에이전트 명령 조회/응답
                         "/api/v1/agent/uploads",       // 파일 단건 업로드
                         "/api/v1/agent/file-chunks",   // 청크 업로드 시작

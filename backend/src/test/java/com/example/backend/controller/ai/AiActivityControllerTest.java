@@ -4,6 +4,7 @@ import com.example.backend.model.ai.AiActivityEvent;
 import com.example.backend.repository.ai.AiActivityEventRepository;
 import com.example.backend.repository.classroom.ClassroomGroupRepository;
 import com.example.backend.repository.pc.PcMasterRepository;
+import com.example.backend.service.ai.AiLockReleaseService;
 import com.example.backend.service.audit.AuditService;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
@@ -27,7 +28,7 @@ class AiActivityControllerTest {
         Page<AiActivityEvent> page = new PageImpl<>(List.of(new AiActivityEvent()));
         when(events.findAllByOrderByObservedAtDesc(PageRequest.of(0, 500))).thenReturn(page);
         AiActivityController controller = new AiActivityController(events, mock(PcMasterRepository.class),
-                mock(ClassroomGroupRepository.class), mock(AuditService.class));
+                mock(ClassroomGroupRepository.class), mock(AuditService.class), mock(AiLockReleaseService.class));
 
         assertThat(controller.listAll(0, 500, null, null)).isSameAs(page);
     }
@@ -39,7 +40,7 @@ class AiActivityControllerTest {
         existing.setMacAddress("AA:AA");
         when(events.findByEventKey("key")).thenReturn(Optional.of(existing));
         AiActivityController controller = new AiActivityController(events, mock(PcMasterRepository.class),
-                mock(ClassroomGroupRepository.class), mock(AuditService.class));
+                mock(ClassroomGroupRepository.class), mock(AuditService.class), mock(AiLockReleaseService.class));
         MockHttpServletRequest other = new MockHttpServletRequest();
         other.setAttribute("agentMac", "BB:BB");
         MockHttpServletRequest owner = new MockHttpServletRequest();
@@ -57,7 +58,8 @@ class AiActivityControllerTest {
         AiActivityEventRepository events = mock(AiActivityEventRepository.class);
         AuditService audit = mock(AuditService.class);
         AiActivityController controller = new AiActivityController(events, mock(PcMasterRepository.class),
-                mock(ClassroomGroupRepository.class), audit);
+                mock(ClassroomGroupRepository.class), audit,
+                new AiLockReleaseService(events, audit));
         var admin = new org.springframework.security.authentication.TestingAuthenticationToken("admin", "x");
         AiActivityEvent first = locked("AA:AA");
         AiActivityEvent second = locked("AA:AA");

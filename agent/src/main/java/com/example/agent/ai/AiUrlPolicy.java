@@ -11,7 +11,8 @@ import java.util.Optional;
 public final class AiUrlPolicy {
     private static final Map<String, String> SEARCH_HOSTS = Map.of(
             "www.google.com", "q", "google.com", "q", "www.bing.com", "q",
-            "bing.com", "q", "search.yahoo.com", "p", "duckduckgo.com", "q");
+            "bing.com", "q", "search.yahoo.com", "p", "duckduckgo.com", "q",
+            "search.naver.com", "query", "m.search.naver.com", "query", "search.daum.net", "q");
 
     private AiUrlPolicy() { }
 

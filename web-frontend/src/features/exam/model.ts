@@ -1,3 +1,4 @@
+import type { ClassroomExamUpdate } from './api'
 import type { AiActivityEvent } from '../aiActivity/api'
 
 export type BadgeTone = 'online' | 'running' | 'warning' | 'offline'
@@ -89,4 +90,15 @@ export function eventStatus(event: AiActivityEvent): StatusChip {
   if (event.releaseRequestedAt) return { tone: 'running', label: '해제 대기' }
   if (event.lockActive) return { tone: 'offline', label: '잠김' }
   return { tone: 'warning', label: '기록' }
+}
+
+export function toggleDialogCopy(name: string, field: keyof ClassroomExamUpdate, enabled: boolean) {
+  if (field === 'internetLockdownEnabled') {
+    return enabled
+      ? { title: `${name} 인터넷 차단`, confirmLabel: '차단 켜기', description: '학생 PC의 Windows 방화벽을 켜고 관제 서버·SCMATE·DNS/DHCP·강의실 내부망과 허용 주소를 제외한 외부 연결을 막습니다. 기존 방화벽 규칙은 그대로 두며, 끄기 전까지 재부팅 후에도 다시 적용됩니다.' }
+      : { title: `${name} 인터넷 차단 해제`, confirmLabel: '차단 끄기', description: '에이전트가 추가한 차단 규칙만 지우고 방화벽을 차단 전 상태로 되돌립니다.' }
+  }
+  return enabled
+    ? { title: `${name} AI 사용 감지`, confirmLabel: '감지 켜기', description: '차단 목록의 AI 사이트 접속이나 AI 프로그램 실행이 감지되면 해당 학생 PC 화면을 잠급니다. 잠금은 웹에서 해제할 때까지 유지됩니다.' }
+    : { title: `${name} AI 사용 감지 끄기`, confirmLabel: '감지 끄기', description: '새 감지와 사이트 차단을 멈춥니다. 이미 잠긴 PC는 AI 잠금 열에서 해제해야 합니다.' }
 }

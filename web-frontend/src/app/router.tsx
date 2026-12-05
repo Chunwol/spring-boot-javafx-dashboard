@@ -23,6 +23,7 @@ const FilesPage = lazy(() => import('../pages/FilesPage').then((module) => ({ de
 const ScriptLibraryPage = lazy(() => import('../pages/ScriptLibraryPage').then((module) => ({ default: module.ScriptLibraryPage })))
 const UsersPage = lazy(() => import('../pages/UsersPage').then((module) => ({ default: module.UsersPage })))
 const ClassroomSettingsPage = lazy(() => import('../pages/ClassroomSettingsPage').then((module) => ({ default: module.ClassroomSettingsPage })))
+const TeacherPanelPage = lazy(() => import('../pages/TeacherPanelPage').then((module) => ({ default: module.TeacherPanelPage })))
 const ExamSettingsPage = lazy(() => import('../pages/ExamSettingsPage').then((module) => ({ default: module.ExamSettingsPage })))
 const SystemSettingsPage = lazy(() => import('../pages/SystemSettingsPage').then((module) => ({ default: module.SystemSettingsPage })))
 
@@ -45,6 +46,7 @@ function HomeRedirect() {
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage />, errorElement: <RouteErrorBoundary /> },
+  { path: '/teacher', element: screen(<TeacherPanelPage />), errorElement: <RouteErrorBoundary /> },
   {
     element: <RequireAuth />,
     errorElement: <RouteErrorBoundary />,

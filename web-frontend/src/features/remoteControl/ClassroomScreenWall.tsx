@@ -81,7 +81,22 @@ function screenWallPcLabel(pc: PcStatus) {
     : `${seatLabel(pc)}번 · ${pc.pcName}`
 }
 
-function ScreenWallTile({ pc, enabled, onStateChange, onSessionChange }: {
+export interface ScreenSessions {
+  create: typeof createRemoteControlSession
+  get: typeof getRemoteControlSession
+  ticket: typeof issueRemoteControlTicket
+  close: typeof closeRemoteControlSession
+}
+
+const accountSessions: ScreenSessions = {
+  create: (macAddress) => createRemoteControlSession(macAddress),
+  get: (sessionId) => getRemoteControlSession(sessionId),
+  ticket: (sessionId) => issueRemoteControlTicket(sessionId),
+  close: (sessionId) => closeRemoteControlSession(sessionId),
+}
+
+export function ScreenWallTile({ pc, enabled, onStateChange, onSessionChange, sessions = accountSessions }: {
+  sessions?: ScreenSessions
   pc: PcStatus
   enabled: boolean
   onStateChange: (macAddress: string, state: TileState) => void
@@ -129,7 +144,7 @@ function ScreenWallTile({ pc, enabled, onStateChange, onSessionChange }: {
         sessionIdRef.current = null
         onSessionChange(pc.macAddress, null)
         rfbRef.current = null
-        if (sessionId) void closeRemoteControlSession(sessionId).catch(() => undefined)
+        if (sessionId) void sessions.close(sessionId).catch(() => undefined)
         updateState('failed', detail === '연결에 실패해' ? '연결 실패' : '연결 끊김')
         return
       }
@@ -146,7 +161,7 @@ function ScreenWallTile({ pc, enabled, onStateChange, onSessionChange }: {
 
       void (async () => {
         if (sessionId) {
-          await closeRemoteControlSession(sessionId).catch(() => undefined)
+          await sessions.close(sessionId).catch(() => undefined)
         }
         await wait(SCREEN_WALL_RECONNECT_DELAY_MS, controller.signal)
         if (!controller.signal.aborted) {
@@ -158,9 +173,9 @@ function ScreenWallTile({ pc, enabled, onStateChange, onSessionChange }: {
     const connect = async () => {
       let password = ''
       try {
-        let session = await createRemoteControlSession(pc.macAddress)
+        let session = await sessions.create(pc.macAddress)
         if (controller.signal.aborted || closingRef.current) {
-          void closeRemoteControlSession(session.sessionId).catch(() => undefined)
+          void sessions.close(session.sessionId).catch(() => undefined)
           return
         }
         sessionIdRef.current = session.sessionId
@@ -170,7 +185,7 @@ function ScreenWallTile({ pc, enabled, onStateChange, onSessionChange }: {
         let pollDelay = SCREEN_WALL_STATUS_POLL_INITIAL_MS
         while (session.status === 'PENDING') {
           await wait(pollDelay, controller.signal)
-          session = await getRemoteControlSession(session.sessionId)
+          session = await sessions.get(session.sessionId)
           pollDelay = nextScreenWallPollDelay(pollDelay)
         }
         if (session.status === 'FAILED' || session.status === 'CLOSED') {
@@ -178,7 +193,7 @@ function ScreenWallTile({ pc, enabled, onStateChange, onSessionChange }: {
         }
         if (session.status !== 'READY') throw new Error(`세션 상태 오류: ${session.status}`)
 
-        const ticket = await issueRemoteControlTicket(session.sessionId)
+        const ticket = await sessions.ticket(session.sessionId)
         if (controller.signal.aborted || !targetRef.current) return
         password = ticket.oneTimePassword
         updateState('connecting')
@@ -222,7 +237,7 @@ function ScreenWallTile({ pc, enabled, onStateChange, onSessionChange }: {
         const sessionId = sessionIdRef.current
         sessionIdRef.current = null
         onSessionChange(pc.macAddress, null)
-        if (sessionId) void closeRemoteControlSession(sessionId).catch(() => undefined)
+        if (sessionId) void sessions.close(sessionId).catch(() => undefined)
         if (autoReconnectable) scheduleReconnect('연결에 실패해')
         else updateState('failed', error instanceof Error ? error.message : '연결 실패')
       }
@@ -243,9 +258,14 @@ function ScreenWallTile({ pc, enabled, onStateChange, onSessionChange }: {
       const sessionId = sessionIdRef.current
       sessionIdRef.current = null
       onSessionChange(pc.macAddress, null)
-      if (sessionId) void closeRemoteControlSession(sessionId).catch(() => undefined)
+      if (sessionId) void sessions.close(sessionId).catch(() => undefined)
     }
-  }, [autoReconnectable, connectable, connectionGeneration, enabled, onSessionChange, pc.macAddress, updateState])
+  }, [autoReconnectable, connectable, connectionGeneration, enabled, onSessionChange, pc.macAddress, sessions, updateState])
+
+  const retry = () => {
+    retryAttemptsRef.current = 0
+    setConnectionGeneration((current) => current + 1)
+  }
 
   return (
     <article className={`screen-wall-tile state-${state}`}>
@@ -258,6 +278,7 @@ function ScreenWallTile({ pc, enabled, onStateChange, onSessionChange }: {
         <div className={`screen-wall-tile-status ${state}`}>
           {['starting', 'waiting', 'connecting'].includes(state) && <LoaderCircle size={18} className="spin-icon" />}
           <span>{message || tileStateLabel[state]}</span>
+          {state === 'failed' && <button type="button" className="screen-wall-retry" onClick={retry} aria-label={`${pc.pcName} 다시 연결`}><RefreshCw size={13} />다시 연결</button>}
         </div>
       )}
     </article>

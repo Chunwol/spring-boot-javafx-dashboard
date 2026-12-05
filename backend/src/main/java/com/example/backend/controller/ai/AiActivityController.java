@@ -3,6 +3,7 @@ package com.example.backend.controller.ai;
 import com.example.backend.model.ai.AiActivityEvent;
 import com.example.backend.repository.ai.AiActivityEventRepository;
 import com.example.backend.repository.pc.PcMasterRepository;
+import com.example.backend.service.ai.AiLockReleaseService;
 import com.example.backend.repository.classroom.ClassroomGroupRepository;
 import com.example.backend.service.audit.AuditService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,6 +28,7 @@ public class AiActivityController {
     private final PcMasterRepository pcRepository;
     private final ClassroomGroupRepository classroomGroupRepository;
     private final AuditService auditService;
+    private final AiLockReleaseService lockReleaseService;
 
     /** 전체 강의실 기록. 권한 필터가 /api/v1/ai-activity/ 아래를 조회 권한으로 검사하므로 같은 경로 아래에 둔다. */
     @GetMapping("/classrooms")
@@ -105,26 +107,9 @@ public class AiActivityController {
                                                 @RequestParam(required = false) String macAddress,
                                                 Authentication authentication,
                                                 HttpServletRequest request) {
-        var events = eventRepository.findByGroupIdAndLockActiveTrue(groupId).stream()
-                .filter(event -> event.isLockActive() && (macAddress == null || macAddress.equals(event.getMacAddress())))
-                .toList();
-        requestRelease(events, authentication.getName());
-        long released = events.stream().map(AiActivityEvent::getMacAddress).distinct().count();
-        if (released > 0) {
-            auditService.log(authentication.getName(), "AI_LOCK_RELEASE_REQUESTED", "CLASSROOM",
-                    String.valueOf(groupId), "{\"pcs\":" + released + "}", request.getRemoteAddr());
-        }
+        long released = lockReleaseService.releaseClassroom(groupId, macAddress,
+                authentication.getName(), request.getRemoteAddr());
         return Map.of("released", released);
-    }
-
-    private void requestRelease(java.util.List<AiActivityEvent> events, String actor) {
-        LocalDateTime releasedAt = LocalDateTime.now();
-        for (AiActivityEvent activeEvent : events) {
-            activeEvent.setReleaseRequestedBy(actor);
-            activeEvent.setReleaseRequestedAt(releasedAt);
-            activeEvent.setLockActive(false);
-            eventRepository.save(activeEvent);
-        }
     }
 
     @PostMapping("/{id}/release")
@@ -134,7 +119,7 @@ public class AiActivityController {
                                                     HttpServletRequest request) {
         return eventRepository.findById(id).map(event -> {
             if (!event.isLockActive()) return ResponseEntity.ok(event);
-            requestRelease(eventRepository.findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(event.getMacAddress()),
+            lockReleaseService.release(eventRepository.findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(event.getMacAddress()),
                     authentication.getName());
             auditService.log(authentication.getName(), "AI_LOCK_RELEASE_REQUESTED", "AI_ACTIVITY",
                     String.valueOf(id), "{}", request.getRemoteAddr());

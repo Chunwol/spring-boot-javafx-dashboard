@@ -3,6 +3,7 @@ package com.example.backend.controller.exam;
 import com.example.backend.model.classroom.ClassroomGroup;
 import com.example.backend.service.exam.ExamClassroomService;
 import com.example.backend.service.exam.ExamPolicyService;
+import com.example.backend.service.teacherpanel.TeacherPanelService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,6 +14,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 시험 설정 API. 쓰기는 AI_POLICY_EDIT, 읽기는 AI 관련 권한 중 하나가 필요하다
@@ -28,6 +30,26 @@ public class ExamController {
 
     private final ExamPolicyService policyService;
     private final ExamClassroomService classroomService;
+    private final TeacherPanelService teacherPanelService;
+
+    public record TeacherPanelPassword(String password) {
+    }
+
+    @GetMapping("/teacher-panel")
+    @PreAuthorize(READ)
+    @Operation(summary = "교수PC 감독창 비밀번호 설정 여부")
+    public Map<String, Boolean> teacherPanel() {
+        return Map.of("passwordConfigured", teacherPanelService.passwordConfigured());
+    }
+
+    @PutMapping("/teacher-panel/password")
+    @PreAuthorize(WRITE)
+    @Operation(summary = "교수PC 감독창 비밀번호 변경 (열린 감독 세션은 종료)")
+    public ResponseEntity<Void> teacherPanelPassword(@RequestBody TeacherPanelPassword body,
+                                                     Authentication authentication, HttpServletRequest request) {
+        teacherPanelService.setPassword(body.password(), actor(authentication), request.getRemoteAddr());
+        return ResponseEntity.noContent().build();
+    }
 
     public record ClassroomUpdate(Boolean aiActivityEnabled, Boolean internetLockdownEnabled) {
     }

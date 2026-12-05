@@ -27,7 +27,8 @@ public class WebFrontendController {
             "/settings/ip-ranges", "/settings/teacher-pcs",
             "/settings/users",
             "/settings/system",
-            "/forbidden"
+            "/forbidden",
+            "/teacher"
     })
     public String webFrontend() {
         return "forward:/index.html";

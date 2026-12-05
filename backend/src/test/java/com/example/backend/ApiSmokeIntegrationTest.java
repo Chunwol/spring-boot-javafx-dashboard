@@ -88,6 +88,12 @@ class ApiSmokeIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private com.example.backend.repository.classroom.ClassroomTeacherDeviceRepository teacherDeviceRepository;
+
+    @Autowired
+    private com.example.backend.service.classroom.TeacherDeviceLookupService teacherDeviceLookupService;
+
     @DynamicPropertySource
     static void registerProps(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + normalizePathForJdbc(SMOKE_DB_PATH));
@@ -112,6 +118,66 @@ class ApiSmokeIntegrationTest {
         safeDelete(Path.of(SMOKE_DB_PATH + "-wal"));
         safeDelete(Path.of(SMOKE_DB_PATH + "-shm"));
         deleteRecursively(SMOKE_UPLOAD_DIR);
+    }
+
+    @Test
+    void smoke_teacherPanelOpensOnlyForTheRegisteredPcAndPassword() throws Exception {
+        String adminToken = loginAndGetBearerToken();
+        String mac = "AA:BB:CC:DD:EE:91";
+        String agentToken = registerAgentAndGetToken(mac, "SMOKE-TEACHER", "192.168.88.91", "smoke-1.0");
+        ClassroomGroup group = new ClassroomGroup();
+        group.setName("TEACHER-SMOKE-" + System.nanoTime());
+        group = classroomGroupRepository.save(group);
+
+        ResponseEntity<String> saved = restTemplate.exchange(baseUrl() + "/exam/teacher-panel/password",
+                HttpMethod.PUT, jsonBearerEntity(Map.of("password", "smoke-pass"), adminToken), String.class);
+        Assertions.assertEquals(204, saved.getStatusCode().value());
+        assertStatus(403, () -> restTemplate.postForEntity(
+                baseUrl() + "/teacher-panel/launch", jsonEntity(Map.of(), agentToken), String.class));
+
+        com.example.backend.model.classroom.ClassroomTeacherDevice device =
+                new com.example.backend.model.classroom.ClassroomTeacherDevice();
+        device.setGroupId(group.getId());
+        device.setMacAddress(mac);
+        teacherDeviceRepository.save(device);
+        teacherDeviceLookupService.evictCache();
+
+        String code = String.valueOf(parseMap(restTemplate.postForEntity(
+                baseUrl() + "/teacher-panel/launch", jsonEntity(Map.of(), agentToken), String.class).getBody()).get("code"));
+        String token = String.valueOf(parseMap(restTemplate.postForEntity(baseUrl() + "/teacher-panel/login",
+                new HttpEntity<>(Map.of("code", code, "password", "smoke-pass"), jsonHeaders()), String.class)
+                .getBody()).get("token"));
+
+        HttpHeaders panel = jsonHeaders();
+        panel.set("X-Teacher-Panel-Token", token);
+        ResponseEntity<String> updated = restTemplate.exchange(baseUrl() + "/teacher-panel/classroom", HttpMethod.PUT,
+                new HttpEntity<>(Map.of("aiActivityEnabled", true), panel), String.class);
+        Assertions.assertEquals(Boolean.TRUE, parseMap(updated.getBody()).get("aiActivityEnabled"));
+
+        PcMaster student = pcMasterRepository.findById(mac).orElseThrow();
+        student.setGroupId(group.getId());
+        pcMasterRepository.save(student);
+        restTemplate.postForEntity(baseUrl() + "/ai-activity/events", jsonEntity(Map.of(
+                "eventKey", "teacher-search-" + System.nanoTime(), "type", "SEARCH_QUERY", "domain", "search.naver.com",
+                "searchTerm", "panel query", "observedAt", java.time.OffsetDateTime.now().toString()), agentToken), String.class);
+        Assertions.assertTrue(restTemplate.exchange(baseUrl() + "/teacher-panel/state", HttpMethod.GET,
+                new HttpEntity<>(panel), String.class).getBody().contains("panel query"));
+
+        // 감독 토큰은 감독창 밖에서는 아무 권한이 없고, 토큰 없이는 감독창도 열리지 않는다.
+        assertStatus(401, () -> restTemplate.exchange(baseUrl() + "/exam/classrooms", HttpMethod.GET,
+                new HttpEntity<>(panel), String.class));
+        assertStatus(401, () -> restTemplate.getForEntity(baseUrl() + "/teacher-panel/state", String.class));
+    }
+
+    private static HttpHeaders jsonHeaders() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return headers;
+    }
+
+    private static void assertStatus(int expected, org.junit.jupiter.api.function.Executable call) {
+        HttpStatusCodeException error = Assertions.assertThrows(HttpStatusCodeException.class, call);
+        Assertions.assertEquals(expected, error.getStatusCode().value());
     }
 
     @Test

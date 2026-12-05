@@ -111,6 +111,16 @@ describe('ClassroomScreenWall', () => {
     expect(mocks.disconnect).toHaveBeenCalled()
   })
 
+  it('lets a failed screen be connected again', async () => {
+    mocks.create.mockRejectedValueOnce(new Error('no screen'))
+    render(<ClassroomScreenWall room={room} pcs={[teacherPc]} onClose={vi.fn()} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '214_T 다시 연결' }))
+
+    expect(await screen.findByText('연결됨')).toBeInTheDocument()
+    expect(mocks.create).toHaveBeenCalledTimes(2)
+  })
+
   it('does not reconnect when a status refresh replaces the PC object', async () => {
     const view = render(<ClassroomScreenWall room={room} pcs={[teacherPc]} onClose={vi.fn()} />)
     expect(await screen.findByText('연결됨')).toBeInTheDocument()

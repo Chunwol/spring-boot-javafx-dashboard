@@ -1,0 +1,166 @@
+package com.example.backend.controller.teacherpanel;
+
+import com.example.backend.common.exception.ApplicationException;
+import com.example.backend.model.classroom.ClassroomGroup;
+import com.example.backend.remotecontrol.RemoteControlBatchCloseRequest;
+import com.example.backend.repository.ai.AiActivityEventRepository;
+import com.example.backend.remotecontrol.RemoteControlSessionService;
+import com.example.backend.remotecontrol.RemoteControlSessionView;
+import com.example.backend.remotecontrol.RemoteControlTicketResponse;
+import com.example.backend.repository.classroom.ClassroomGroupRepository;
+import com.example.backend.service.ai.AiLockReleaseService;
+import com.example.backend.service.exam.ExamClassroomService;
+import com.example.backend.service.teacherpanel.TeacherPanelService;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 교수PC 감독창 API. 로그인 계정이 아니라 감독 세션 토큰으로 인증하며,
+ * 모든 작업은 토큰에 묶인 강의실 하나로 제한된다.
+ */
+@Tag(name = "TeacherPanel", description = "교수PC 시험 감독창")
+@RestController
+@RequestMapping("/api/v1/teacher-panel")
+@RequiredArgsConstructor
+public class TeacherPanelController {
+    static final String TOKEN_HEADER = "X-Teacher-Panel-Token";
+
+    private final TeacherPanelService panelService;
+    private final ExamClassroomService classroomService;
+    private final ClassroomGroupRepository groupRepository;
+    private final AiLockReleaseService lockReleaseService;
+    private final RemoteControlSessionService screenService;
+    private final AiActivityEventRepository eventRepository;
+
+    public record LoginRequest(String code, String password) {
+    }
+
+    public record LoginResponse(String token, long groupId, String name) {
+    }
+
+    public record State(long groupId, String name, boolean aiActivityEnabled, boolean internetLockdownEnabled,
+                        List<ExamClassroomService.PcExamStatus> pcs, List<Record> records) {
+    }
+
+    /** 검색 기록과 감지 기록 한 줄. */
+    public record Record(Long id, LocalDateTime observedAt, String pcName, String type, String text) {
+    }
+
+    public record ClassroomUpdate(Boolean aiActivityEnabled, Boolean internetLockdownEnabled) {
+    }
+
+    public record ScreenRequest(String macAddress) {
+    }
+
+    /** 에이전트 전용: AgentTokenInterceptor가 확인한 MAC이 등록된 교수PC여야 한다. */
+    @PostMapping("/launch")
+    public Map<String, String> launch(HttpServletRequest request) {
+        Object mac = request.getAttribute("agentMac");
+        return Map.of("code", panelService.createLaunchCode(mac == null ? null : mac.toString()));
+    }
+
+    @PostMapping("/login")
+    public LoginResponse login(@RequestBody LoginRequest body) {
+        var session = panelService.login(body.code(), body.password());
+        return new LoginResponse(session.token(), session.groupId(), classroom(session.groupId()).getName());
+    }
+
+    @GetMapping("/state")
+    public State state(@RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+        long groupId = panelService.authenticate(token);
+        ClassroomGroup group = classroom(groupId);
+        return new State(groupId, group.getName(), group.isAiActivityEnabled(), group.isInternetLockdownEnabled(),
+                classroomService.pcs(groupId).orElse(List.of()), recentRecords(groupId));
+    }
+
+    private List<Record> recentRecords(long groupId) {
+        return eventRepository.findByGroupIdAndObservedAtBetweenOrderByObservedAtDesc(groupId,
+                        LocalDate.now().atStartOfDay(), LocalDateTime.now().plusDays(1), PageRequest.of(0, 100))
+                .map(event -> new Record(event.getId(), event.getObservedAt(),
+                        event.getHostname() == null ? event.getMacAddress() : event.getHostname(), event.getEventType(),
+                        event.getSearchTerm() != null ? event.getSearchTerm()
+                                : event.getDomain() != null ? event.getDomain() : event.getProcessName()))
+                .getContent();
+    }
+
+    @PutMapping("/classroom")
+    public State updateClassroom(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                                 @RequestBody ClassroomUpdate body, HttpServletRequest request) {
+        long groupId = panelService.authenticate(token);
+        classroomService.update(groupId, body.aiActivityEnabled(), body.internetLockdownEnabled(),
+                actor(groupId), request.getRemoteAddr());
+        return state(token);
+    }
+
+    @PostMapping("/release")
+    public Map<String, Object> release(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                                       @RequestParam(required = false) String macAddress, HttpServletRequest request) {
+        long groupId = panelService.authenticate(token);
+        return Map.of("released", lockReleaseService.releaseClassroom(groupId, macAddress, actor(groupId),
+                request.getRemoteAddr()));
+    }
+
+    @PostMapping("/screens")
+    public RemoteControlSessionView createScreen(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                                                 @RequestBody ScreenRequest body, HttpServletRequest request) {
+        long groupId = panelService.authenticate(token);
+        boolean inClassroom = classroomService.pcs(groupId).orElse(List.of()).stream()
+                .anyMatch(pc -> pc.macAddress().equals(body.macAddress()));
+        if (!inClassroom) {
+            throw new ApplicationException("TEACHER_PANEL_OTHER_PC", "이 강의실의 학생 PC가 아닙니다.", 403);
+        }
+        return screenService.createSession(body.macAddress(), null, owner(groupId),
+                request.getRemoteAddr(), request.getHeader("User-Agent"));
+    }
+
+    @GetMapping("/screens/{sessionId}")
+    public RemoteControlSessionView screen(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                                           @PathVariable UUID sessionId) {
+        return screenService.getSession(sessionId, owner(panelService.authenticate(token)));
+    }
+
+    @PostMapping("/screens/{sessionId}/ticket")
+    public RemoteControlTicketResponse ticket(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                                              @PathVariable UUID sessionId) {
+        return screenService.issueTicket(sessionId, owner(panelService.authenticate(token)));
+    }
+
+    @DeleteMapping("/screens/{sessionId}")
+    public ResponseEntity<Void> closeScreen(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                                            @PathVariable UUID sessionId) {
+        screenService.closeSession(sessionId, owner(panelService.authenticate(token)));
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/screens/batch-close")
+    public ResponseEntity<Void> closeScreens(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                                             @Valid @RequestBody RemoteControlBatchCloseRequest body) {
+        screenService.closeSessions(body.sessionIds(), owner(panelService.authenticate(token)));
+        return ResponseEntity.noContent().build();
+    }
+
+    private ClassroomGroup classroom(long groupId) {
+        return groupRepository.findById(groupId).orElseThrow(() ->
+                new ApplicationException("TEACHER_PANEL_NO_CLASSROOM", "강의실을 찾을 수 없습니다.", 404));
+    }
+
+    private String actor(long groupId) {
+        return classroom(groupId).getName() + " 교수PC";
+    }
+
+    /** 원격 화면 세션의 소유자. 다른 강의실의 감독창이나 관리자 세션과 섞이지 않는다. */
+    private static String owner(long groupId) {
+        return "teacher-panel:" + groupId;
+    }
+}

@@ -31,7 +31,8 @@ public class AiActivityMonitor {
             "ollama.exe", "lmstudio.exe", "lm studio.exe", "jan.exe", "anythingllm.exe");
     private static final String DEFAULT_WARNING_TITLE = "부정행위 감지되었습니다.";
     private static final String DEFAULT_WARNING_MESSAGE = "동양미래대학교 컴퓨터공학부 사무실로 문의해주세요.";
-    private static final List<String> SEARCH_DOMAINS = List.of("google.com", "bing.com", "search.yahoo.com", "duckduckgo.com");
+    private static final List<String> SEARCH_DOMAINS = List.of("google.com", "bing.com", "search.yahoo.com", "duckduckgo.com",
+            "search.naver.com", "m.search.naver.com", "search.daum.net");
     private final OkHttpClient httpClient;
     private final ObjectMapper mapper;
     private final AgentConfig config;
@@ -54,6 +55,7 @@ public class AiActivityMonitor {
     private final AiDnsResponder dnsResponder = new AiDnsResponder(53);
     private AiSinkhole sinkhole;
     private static final long PROCESS_SCAN_SECONDS = 2;
+    private static final long HISTORY_SCAN_SECONDS = 5;
     private java.util.concurrent.ScheduledExecutorService processWatcher;
     private volatile String macAddress;
     private volatile String hostname;
@@ -147,6 +149,15 @@ public class AiActivityMonitor {
                 log.warn("AI 프로그램 확인에 실패했습니다: {}", e.getMessage());
             }
         }, 0, PROCESS_SCAN_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+        // 감독 화면에 검색 기록이 바로 보이도록 하트비트와 별도로 읽는다.
+        processWatcher.scheduleWithFixedDelay(() -> {
+            try {
+                String mac = macAddress;
+                if (mac != null) scan(mac, hostname);
+            } catch (Exception e) {
+                log.warn("방문 기록 확인에 실패했습니다: {}", e.getMessage());
+            }
+        }, HISTORY_SCAN_SECONDS, HISTORY_SCAN_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     private static java.util.stream.Stream<Running> runningPrograms() {
@@ -254,7 +265,7 @@ public class AiActivityMonitor {
         }
     }
 
-    public void scan(String macAddress, String hostname) {
+    public synchronized void scan(String macAddress, String hostname) {
         identify(macAddress, hostname);
         if (!enabled) return;
         Path users = Path.of(System.getenv().getOrDefault("SystemDrive", "C:") + "\\Users");

@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   savePolicy: vi.fn(),
   events: vi.fn(),
   releaseClassroom: vi.fn(),
+  teacherPanel: vi.fn(),
+  setTeacherPanelPassword: vi.fn(),
   showToast: vi.fn(),
 }))
 
@@ -32,6 +34,8 @@ vi.mock('../features/exam/api', () => ({
     pcs: mocks.pcs,
     policy: mocks.policy,
     savePolicy: mocks.savePolicy,
+    teacherPanel: mocks.teacherPanel,
+    setTeacherPanelPassword: mocks.setTeacherPanelPassword,
   },
 }))
 
@@ -65,6 +69,8 @@ describe('ExamSettingsPage', () => {
     })
     mocks.savePolicy.mockReset().mockResolvedValue({})
     mocks.events.mockReset().mockResolvedValue([])
+    mocks.teacherPanel.mockReset().mockResolvedValue({ passwordConfigured: false })
+    mocks.setTeacherPanelPassword.mockReset().mockResolvedValue(undefined)
     mocks.releaseClassroom.mockReset().mockResolvedValue({ released: 1 })
     mocks.showToast.mockReset()
   })
@@ -99,6 +105,16 @@ describe('ExamSettingsPage', () => {
       warningTitle: '부정행위 감지되었습니다.',
       warningMessage: '동양미래대학교 컴퓨터공학부 사무실로 문의해주세요.',
     })
+  })
+
+  it('changes the teacher panel password from the policy tab', async () => {
+    const user = userEvent.setup()
+    renderPage('/settings/exam?tab=policy')
+
+    await user.type(await screen.findByLabelText('새 감독창 비밀번호'), 'panel-test-pw')
+    await user.click(screen.getByRole('button', { name: '비밀번호 저장' }))
+
+    expect(mocks.setTeacherPanelPassword).toHaveBeenCalledWith('panel-test-pw')
   })
 
   it('lists records from every classroom by default and can narrow to one', async () => {

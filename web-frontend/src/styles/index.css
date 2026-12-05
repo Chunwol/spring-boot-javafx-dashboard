@@ -415,3 +415,26 @@ h1, h2, h3, p { margin-top: 0; }
   .table-scroll { overflow: visible; }
   .data-table { font-size: 9pt; }
 }
+
+.teacher-page { min-height: 100vh; padding: 14px; background: #eef3f8; }
+.teacher-page .content-section { min-height: calc(100vh - 28px); }
+.teacher-reopen { color: var(--muted); font-size: 13px; }
+.teacher-controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.teacher-switch { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
+.teacher-screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.teacher-seat { display: grid; grid-template-rows: auto auto; min-width: 0; border: 3px solid transparent; border-radius: 8px; }
+.teacher-seat .screen-wall-tile { aspect-ratio: 16 / 10; }
+.teacher-seat.ai-locked { border-color: var(--red); animation: teacher-lock-blink 1s ease-in-out infinite; }
+.teacher-seat-lock { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; color: var(--red); background: var(--red-soft); font-size: 12px; font-weight: 800; }
+@keyframes teacher-lock-blink { 50% { border-color: var(--red-soft); } }
+.teacher-submit { margin-top: 16px; }
+.teacher-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 12px; }
+.teacher-retry { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; padding: 6px 10px; color: #a9323f; background: var(--red-soft); border-radius: 6px; font-size: 12px; }
+.teacher-records { position: sticky; top: 14px; display: flex; flex-direction: column; max-height: calc(100vh - 28px); padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.teacher-records h2 { margin: 0; font-size: 14px; }.teacher-records header p { margin: 3px 0 8px; color: var(--muted); font-size: 10px; }
+.teacher-records ol { margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.teacher-records li { padding: 8px 4px; border-top: 1px solid var(--border); font-size: 12px; }
+.teacher-records li div { display: flex; justify-content: space-between; gap: 8px; }.teacher-records time { color: var(--muted); font-size: 10px; }
+.teacher-records li p { margin: 3px 0 0; overflow-wrap: anywhere; }
+.teacher-records li.detected { color: var(--red); background: var(--red-soft); }
+@media (max-width: 900px) { .teacher-body { grid-template-columns: 1fr; }.teacher-records { position: static; max-height: 360px; } }

@@ -12,6 +12,7 @@ import com.example.backend.repository.command.CommandQueueRepository;
 import com.example.backend.repository.pc.PcMasterRepository;
 import com.example.backend.repository.traffic.TrafficLogsRepository;
 import com.example.backend.service.exam.ExamPolicyService;
+import com.example.backend.service.teacherpanel.TeacherPanelService;
 import com.example.backend.service.audit.AuditService;
 import com.example.backend.service.classroom.ClassroomResolutionService;
 import com.example.backend.service.classroom.ClassroomResolutionService.PcRole;
@@ -84,6 +85,7 @@ public class HeartbeatService {
     private final ClassroomGroupRepository classroomGroupRepository;
     private final AiActivityEventRepository aiActivityEventRepository;
     private final ExamPolicyService examPolicyService;
+    private final TeacherPanelService teacherPanelService;
 
     @Value("${app.heartbeat.persist-interval-seconds:30}")
     private int heartbeatPersistIntervalSeconds;
@@ -331,6 +333,7 @@ public class HeartbeatService {
                 examGroup != null && examGroup.isAiActivityEnabled()));
         response.put("internetLockdown", examPolicyService.agentLockdownPolicy(
                 examGroup != null && examGroup.isInternetLockdownEnabled()));
+        response.put("teacherPanel", teacherPanelService.available(mac));
         aiActivityEventRepository.findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(mac).stream()
                     .findFirst().ifPresent(event -> response.put("activeAiLock", Map.of(
                             "eventId", event.getId(), "eventKey", event.getEventKey(),

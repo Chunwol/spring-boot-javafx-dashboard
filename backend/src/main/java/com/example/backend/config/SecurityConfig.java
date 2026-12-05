@@ -67,6 +67,8 @@ public class SecurityConfig {
                     "/api/v1/agent/file-chunks/**",                   // 파일 청크 하위 경로
                     "/api/v1/heartbeat",                              // 에이전트 하트비트: 토큰 검증은 AgentTokenInterceptor에서
                     "/api/v1/ai-activity/events",                    // 에이전트 감지 이벤트: 토큰 검증은 인터셉터에서
+                    "/api/v1/teacher-panel/**",                      // 교수PC 감독창: 에이전트 토큰 또는 감독 세션 토큰으로 자체 검증
+                    "/teacher",
                     "/api/v1/heartbeat/**",                           // 하트비트 하위 경로
                     "/api/v1/scripts/*/download",                     // 스크립트 다운로드: 에이전트 토큰으로 접근
                     "/vnc-relay/**",                                // 1회용 relay ticket으로 handshake 인증

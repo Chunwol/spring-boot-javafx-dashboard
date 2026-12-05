@@ -42,4 +42,6 @@ export const examApi = {
   classrooms: () => api.get<ClassroomExamSummary[]>('/exam/classrooms'),
   updateClassroom: (groupId: number, input: ClassroomExamUpdate) => api.put<unknown>(`/exam/classrooms/${groupId}`, input),
   pcs: (groupId: number) => api.get<PcExamStatus[]>(`/exam/classrooms/${groupId}/pcs`),
+  teacherPanel: () => api.get<{ passwordConfigured: boolean }>('/exam/teacher-panel'),
+  setTeacherPanelPassword: (password: string) => api.put<void>('/exam/teacher-panel/password', { password }),
 }

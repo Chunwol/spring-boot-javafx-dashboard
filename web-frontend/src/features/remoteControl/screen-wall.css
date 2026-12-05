@@ -226,3 +226,5 @@
 @media print {
   .screen-wall-backdrop { display: none !important; }
 }
+
+.screen-wall-tile-status .screen-wall-retry { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; color: #eff6ff; background: #315f91; border: 0; border-radius: 4px; font-size: 11px; pointer-events: auto; }
