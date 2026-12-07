@@ -86,9 +86,13 @@ final class BrowserPolicy {
         if (current.equals(desired)) return;
         for (String line : List.copyOf(added)) {
             String[] parts = line.split("\\|", 3);
-            if (parts.length == 3 && reg.applyAsInt(List.of("delete", parts[0], "/v", parts[1], "/f")) == 0) added.remove(line);
+            if (parts.length != 3) continue;
+            // 기록 파일은 신뢰하지 않는다: 우리 목록 키와 숫자 번호가 아니면 지우지 않고 기록만 버린다.
+            boolean ours = List.of(URL_LIST_KEYS).contains(parts[0]) && parts[1].matches("[0-9]{1,4}");
+            // 이미 없는 값은 삭제가 실패해도 지워진 것으로 본다.
+            if (!ours || reg.applyAsInt(List.of("delete", parts[0], "/v", parts[1], "/f")) == 0
+                    || reg.applyAsInt(List.of("query", parts[0], "/v", parts[1])) != 0) added.remove(line);
         }
-        if (added.stream().anyMatch(line -> line.split("\\|", 3).length == 3)) return;
         for (String key : URL_LIST_KEYS) {
             for (String filter : filters) {
                 String name = firstFreeIndex(key);

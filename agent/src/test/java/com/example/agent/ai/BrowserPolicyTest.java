@@ -72,6 +72,20 @@ class BrowserPolicyTest {
     }
 
     @Test
+    void ignoresForgedMarkerLinesAndStillAddsFiltersWhenAnOldValueIsAlreadyGone(@TempDir Path directory) throws Exception {
+        var registry = new FakeRegistry();
+        registry.values.put("HKLM\\SOFTWARE\\Policies\\Other|keep", "x");
+        Path marker = directory.resolve("marker");
+        Files.writeString(marker, "HKLM\\SOFTWARE\\Policies\\Other|keep|evil\n" + CHROME_URLS + "|7|gone.example/x\n");
+
+        new BrowserPolicy(marker, registry.reg).apply(true, List.of("google.com/search@udm=50"));
+
+        assertEquals("x", registry.values.get("HKLM\\SOFTWARE\\Policies\\Other|keep"));
+        assertEquals("google.com/search@udm=50", registry.values.get(CHROME_URLS + "|1"));
+        assertEquals("google.com/search@udm=50", registry.values.get(EDGE_URLS + "|1"));
+    }
+
+    @Test
     void replacesOnlyItsOwnUrlFiltersWhenTheListChanges(@TempDir Path directory) {
         var registry = new FakeRegistry();
         registry.values.put(CHROME_URLS + "|1", "example.org/old");
