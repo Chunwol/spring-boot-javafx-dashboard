@@ -28,6 +28,7 @@ public class AiActivityMonitor {
             "copilot.microsoft.com", "perplexity.ai", "grok.com", "deepseek.com");
     private static final List<String> DEFAULT_PROCESSES = List.of(
             "ollama.exe", "lmstudio.exe", "lm studio.exe", "jan.exe", "anythingllm.exe");
+    private static final List<String> DEFAULT_URLS = List.of("google.com/search@udm=50");
     private static final String DEFAULT_WARNING_TITLE = "부정행위 감지되었습니다.";
     private static final String DEFAULT_WARNING_MESSAGE = "동양미래대학교 컴퓨터공학부 사무실로 문의해주세요.";
     private static final List<String> SEARCH_DOMAINS = List.of("google.com", "bing.com", "search.yahoo.com", "duckduckgo.com",
@@ -43,6 +44,8 @@ public class AiActivityMonitor {
     private volatile boolean enabled;
     private volatile List<String> blockedDomains = DEFAULT_DOMAINS;
     private volatile List<String> blockedProcesses = DEFAULT_PROCESSES;
+    // 도메인으로는 막을 수 없는 주소(구글 검색 AI 모드 등). 서버가 보내기 전에도 AI 모드는 막는다.
+    private volatile List<String> blockedUrls = DEFAULT_URLS;
     private volatile String appliedPolicySignature;
     private volatile String warningTitle = DEFAULT_WARNING_TITLE;
     private volatile String warningMessage = DEFAULT_WARNING_MESSAGE;
@@ -86,19 +89,21 @@ public class AiActivityMonitor {
                 mapper.getTypeFactory().constructCollectionType(List.class, String.class));
         if (policy.path("blockedProcesses").isArray()) blockedProcesses = mapper.convertValue(policy.path("blockedProcesses"),
                 mapper.getTypeFactory().constructCollectionType(List.class, String.class));
+        if (policy.path("blockedUrls").isArray()) blockedUrls = mapper.convertValue(policy.path("blockedUrls"),
+                mapper.getTypeFactory().constructCollectionType(List.class, String.class));
         warningTitle = boundedText(policy.path("warningTitle").asText(""), 60, DEFAULT_WARNING_TITLE);
         warningMessage = boundedText(policy.path("warningMessage").asText(""), 300, DEFAULT_WARNING_MESSAGE);
         Path hosts = Path.of(System.getenv().getOrDefault("WINDIR", "C:\\Windows"), "System32/drivers/etc/hosts");
         updateSinkhole();
         startProcessWatcher();
-        String policySignature = enabled + "|" + String.join(",", blockedDomains);
+        String policySignature = enabled + "|" + String.join(",", blockedDomains) + "|" + String.join(",", blockedUrls);
         if (!policySignature.equals(appliedPolicySignature)) {
             try {
                 try { HostsBlocklist.removeLeftover(hosts); } catch (Exception e) {
                     log.warn("이전 hosts 차단 줄을 지우지 못했습니다: {}", e.getMessage());
                 }
                 nrpt.apply(enabled ? blockedDomains : List.of());
-                browserPolicy.apply(enabled);
+                browserPolicy.apply(enabled, blockedUrls);
                 if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
                     Process flushDns = new ProcessBuilder("ipconfig", "/flushdns").redirectErrorStream(true).start();
                     flushDns.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -283,6 +288,8 @@ public class AiActivityMonitor {
                                 || visit.visitedAtEpochMillis() > System.currentTimeMillis() + HISTORY_LOOKBACK_MS) continue;
                         if (reportedVisits.putIfAbsent(visit.url() + "|" + visit.visitedAtEpochMillis(),
                                 visit.visitedAtEpochMillis()) != null) continue;
+                        AiUrlPolicy.firstMatchingUrlFilter(visit.url(), blockedUrls).ifPresent(filter ->
+                                sendEvent(macAddress, hostname, "BROWSER_AI_DOMAIN", filter, null, visit.visitedAtEpochMillis()));
                         AiUrlPolicy.host(visit.url()).ifPresent(host -> {
                             if (AiUrlPolicy.matchesDomain(host, blockedDomains)) {
                                 sendEvent(macAddress, hostname, "BROWSER_AI_DOMAIN", host, null, visit.visitedAtEpochMillis());

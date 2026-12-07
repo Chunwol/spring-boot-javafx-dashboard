@@ -67,7 +67,7 @@ class ExamPolicyServiceTest {
     @Test
     void rejectsWholeUpdateWhenAnyEntryIsInvalid() {
         var update = new ExamPolicyService.PolicyUpdate(List.of("chatgpt.com", "bad domain"), List.of("ollama"),
-                List.of(), "제목", "문구");
+                List.of(), List.of(), "제목", "문구");
 
         assertThatThrownBy(() -> service.update(update, "teacher", "127.0.0.1"))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -80,16 +80,19 @@ class ExamPolicyServiceTest {
         when(repository.findById(ExamPolicy.SINGLETON_ID)).thenReturn(Optional.empty());
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         var update = new ExamPolicyService.PolicyUpdate(List.of("ChatGPT.com", "chatgpt.com", " "),
-                List.of("ollama", "OLLAMA.EXE"), List.of("10.1.1.1"), "  제목 ", "문구");
+                List.of("ollama", "OLLAMA.EXE"), List.of("Google.com/search@udm=50", "google.com/search@udm=50"),
+                List.of("10.1.1.1"), "  제목 ", "문구");
 
         var saved = service.update(update, "teacher", "127.0.0.1");
 
         assertThat(saved.blockedDomains()).containsExactly("chatgpt.com");
         assertThat(saved.blockedProcesses()).containsExactly("ollama.exe");
+        assertThat(saved.blockedUrls()).containsExactly("google.com/search@udm=50");
         assertThat(saved.allowedAddresses()).containsExactly("10.1.1.1");
         assertThat(saved.warningTitle()).isEqualTo("제목");
         assertThat(saved.version()).isEqualTo(1L);
-        assertThat(service.agentAiPolicy(true)).containsEntry("blockedDomains", List.of("chatgpt.com"));
+        assertThat(service.agentAiPolicy(true)).containsEntry("blockedDomains", List.of("chatgpt.com"))
+                .containsEntry("blockedUrls", List.of("google.com/search@udm=50"));
         assertThat(service.agentLockdownPolicy(false)).containsEntry("allowedAddresses", List.of());
     }
 
@@ -99,5 +102,47 @@ class ExamPolicyServiceTest {
 
         assertThat(service.get().blockedDomains()).contains("chatgpt.com");
         assertThat(service.get().warningTitle()).isEqualTo(ExamPolicyService.DEFAULT_WARNING_TITLE);
+    }
+
+    @Test
+    void normalizesUrlFiltersAndRejectsOnesThatWouldBlockWholeSites() {
+        assertThat(ExamPolicyService.normalizeUrlFilter("Google.com/search@udm=50")).isEqualTo("google.com/search@udm=50");
+        assertThat(ExamPolicyService.normalizeUrlFilter(" HTTPS://WWW.Google.com/search@udm=50&q* ")).isEqualTo("https://www.google.com/search@udm=50&q*");
+        assertThat(ExamPolicyService.normalizeUrlFilter("gemini.google.com/app")).isEqualTo("gemini.google.com/app");
+        assertThat(ExamPolicyService.normalizeUrlFilter("google.com")).isNull();
+        assertThat(ExamPolicyService.normalizeUrlFilter("google.com/")).isNull();
+        assertThat(ExamPolicyService.normalizeUrlFilter("*")).isNull();
+        assertThat(ExamPolicyService.normalizeUrlFilter("google.com/search@")).isNull();
+        assertThat(ExamPolicyService.normalizeUrlFilter("google.com/search@a b")).isNull();
+        assertThat(ExamPolicyService.normalizeUrlFilter("javascript:alert(1)")).isNull();
+        assertThat(ExamPolicyService.normalizeUrlFilter("google.com/search@udm=50|x")).isNull();
+        assertThat(ExamPolicyService.normalizeUrlFilter("localhost/search@a=1")).isNull();
+    }
+
+    @Test
+    void keepsStoredUrlFiltersWhenAnOlderClientOmitsThem() {
+        var stored = new ExamPolicy();
+        stored.setId(ExamPolicy.SINGLETON_ID);
+        stored.setBlockedDomains("chatgpt.com");
+        stored.setBlockedProcesses("ollama.exe");
+        stored.setBlockedUrls("google.com/search@udm=50");
+        stored.setAllowedAddresses("");
+        stored.setWarningTitle("제목");
+        stored.setWarningMessage("문구");
+        stored.setVersion(3L);
+        when(repository.findById(ExamPolicy.SINGLETON_ID)).thenReturn(Optional.of(stored));
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var saved = service.update(new ExamPolicyService.PolicyUpdate(List.of("claude.ai"), List.of("ollama"), null,
+                List.of(), "제목", "문구"), "teacher", "127.0.0.1");
+
+        assertThat(saved.blockedUrls()).containsExactly("google.com/search@udm=50");
+    }
+
+    @Test
+    void blocksGoogleAiModeByDefaultBeforeFirstSave() {
+        when(repository.findById(ExamPolicy.SINGLETON_ID)).thenReturn(Optional.empty());
+
+        assertThat(service.get().blockedUrls()).containsExactly("google.com/search@udm=50");
     }
 }

@@ -314,6 +314,7 @@ class ApiSmokeIntegrationTest {
         Map<String, Object> policy = new java.util.HashMap<>();
         policy.put("blockedDomains", List.of("https://ChatGPT.com/", "exam-ai.example.org"));
         policy.put("blockedProcesses", List.of("ollama"));
+        policy.put("blockedUrls", List.of("Google.com/search@udm=50"));
         policy.put("allowedAddresses", List.of("10.50.0.0/16"));
         policy.put("warningTitle", "시험 중 AI 사용 감지");
         policy.put("warningMessage", "감독 교사에게 알리세요.");
@@ -347,6 +348,7 @@ class ApiSmokeIntegrationTest {
         Assertions.assertEquals(Boolean.TRUE, aiPolicy.get("enabled"));
         Assertions.assertEquals(List.of("chatgpt.com", "exam-ai.example.org"), aiPolicy.get("blockedDomains"));
         Assertions.assertEquals(List.of("ollama.exe"), aiPolicy.get("blockedProcesses"));
+        Assertions.assertEquals(List.of("google.com/search@udm=50"), aiPolicy.get("blockedUrls"));
         Assertions.assertEquals("시험 중 AI 사용 감지", aiPolicy.get("warningTitle"));
         Assertions.assertEquals(Boolean.TRUE, lockdown.get("enabled"));
         Assertions.assertEquals(List.of("10.50.0.0/16"), lockdown.get("allowedAddresses"));

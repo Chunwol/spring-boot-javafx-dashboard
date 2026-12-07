@@ -31,6 +31,9 @@ public class ExamPolicy {
     @Column(name = "blocked_processes", nullable = false, columnDefinition = "TEXT")
     private String blockedProcesses;
 
+    @Column(name = "blocked_urls", nullable = false, columnDefinition = "TEXT")
+    private String blockedUrls;
+
     @Column(name = "allowed_addresses", nullable = false, columnDefinition = "TEXT")
     private String allowedAddresses;
 

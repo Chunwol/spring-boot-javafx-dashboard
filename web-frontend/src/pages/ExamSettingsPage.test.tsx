@@ -64,7 +64,7 @@ describe('ExamSettingsPage', () => {
     mocks.updateClassroom.mockReset().mockResolvedValue({})
     mocks.pcs.mockReset().mockResolvedValue([])
     mocks.policy.mockReset().mockResolvedValue({
-      blockedDomains: ['chatgpt.com'], blockedProcesses: ['ollama.exe'], allowedAddresses: [],
+      blockedDomains: ['chatgpt.com'], blockedProcesses: ['ollama.exe'], blockedUrls: ['google.com/search@udm=50'], allowedAddresses: [],
       warningTitle: '부정행위 감지되었습니다.', warningMessage: '동양미래대학교 컴퓨터공학부 사무실로 문의해주세요.', version: 0,
     })
     mocks.savePolicy.mockReset().mockResolvedValue({})
@@ -108,12 +108,16 @@ describe('ExamSettingsPage', () => {
     const domains = await screen.findByLabelText(/차단 사이트/)
     await user.clear(domains)
     await user.type(domains, 'chatgpt.com{enter}{enter}claude.ai')
+    const urls = screen.getByLabelText(/차단 주소/)
+    expect(urls).toHaveValue('google.com/search@udm=50')
+    await user.type(urls, '{enter}bing.com/chat')
     await user.type(screen.getByLabelText('추가 허용 주소'), '10.20.0.15')
     await user.click(screen.getByRole('button', { name: '저장' }))
 
     expect(mocks.savePolicy).toHaveBeenCalledWith({
       blockedDomains: ['chatgpt.com', 'claude.ai'],
       blockedProcesses: ['ollama.exe'],
+      blockedUrls: ['google.com/search@udm=50', 'bing.com/chat'],
       allowedAddresses: ['10.20.0.15'],
       warningTitle: '부정행위 감지되었습니다.',
       warningMessage: '동양미래대학교 컴퓨터공학부 사무실로 문의해주세요.',

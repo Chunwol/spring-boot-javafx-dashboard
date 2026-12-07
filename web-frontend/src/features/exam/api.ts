@@ -3,6 +3,7 @@ import { api } from '../../api/client'
 export interface ExamPolicy {
   blockedDomains: string[]
   blockedProcesses: string[]
+  blockedUrls: string[]
   allowedAddresses: string[]
   warningTitle: string
   warningMessage: string
@@ -11,7 +12,7 @@ export interface ExamPolicy {
   updatedAt?: string | null
 }
 
-export type ExamPolicyInput = Pick<ExamPolicy, 'blockedDomains' | 'blockedProcesses' | 'allowedAddresses' | 'warningTitle' | 'warningMessage'>
+export type ExamPolicyInput = Pick<ExamPolicy, 'blockedDomains' | 'blockedProcesses' | 'blockedUrls' | 'allowedAddresses' | 'warningTitle' | 'warningMessage'>
 
 export interface ClassroomExamSummary {
   groupId: number

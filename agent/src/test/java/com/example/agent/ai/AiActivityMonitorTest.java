@@ -166,4 +166,44 @@ class AiActivityMonitorTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void reportsAVisitToABlockedUrlPatternAsAnAiVisit(@TempDir Path directory) throws Exception {
+        List<String> posted = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/ai-activity/events", exchange -> {
+            posted.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            AgentConfig config = mock(AgentConfig.class);
+            when(config.getServerUrl()).thenReturn("http://127.0.0.1:" + server.getAddress().getPort());
+            when(config.getAgentToken()).thenReturn("token");
+            AiActivityMonitor monitor = new AiActivityMonitor(new OkHttpClient(), new ObjectMapper(), config,
+                    directory.resolve("state.json"), (clientPort, serverPort) -> false);
+            Path users = directory.resolve("Users");
+            monitor.usersDirectory = users;
+            monitor.enableForTest(List.of("chatgpt.com"));
+            Path profile = Files.createDirectories(users.resolve("USER/AppData/Local/Google/Chrome/User Data/Default"));
+            String database = "jdbc:sqlite:" + profile.resolve("History");
+            long visitedAt = (System.currentTimeMillis() - 11_000) * 1000L + 11_644_473_600_000_000L;
+            try (var connection = java.sql.DriverManager.getConnection(database);
+                 var statement = connection.createStatement()) {
+                statement.execute("CREATE TABLE urls(url TEXT, last_visit_time INTEGER)");
+                statement.execute("INSERT INTO urls VALUES('https://www.google.com/search?q=hi&udm=50', " + visitedAt + ")");
+                statement.execute("INSERT INTO urls VALUES('https://www.google.com/search?q=plain', " + (visitedAt - 1_000_000L) + ")");
+            }
+
+            monitor.scan("AA:BB", "315-01");
+
+            assertEquals(3, posted.size());
+            assertEquals(1, posted.stream().filter(body -> body.contains("\"type\":\"BROWSER_AI_DOMAIN\"")
+                    && body.contains("\"domain\":\"google.com/search@udm=50\"")).count());
+            assertEquals(2, posted.stream().filter(body -> body.contains("\"type\":\"SEARCH_QUERY\"")).count());
+        } finally {
+            server.stop(0);
+        }
+    }
 }

@@ -32,17 +32,25 @@ public class ExamPolicyService {
             "copilot.microsoft.com", "perplexity.ai", "grok.com", "deepseek.com");
     public static final List<String> DEFAULT_PROCESSES = List.of(
             "ollama.exe", "lmstudio.exe", "lm studio.exe", "jan.exe", "anythingllm.exe");
+    /** Chrome/Edge URL 차단 형식. 구글 검색의 AI 모드(udm=50)는 도메인 차단으로는 막을 수 없다. */
+    public static final List<String> DEFAULT_URLS = List.of("google.com/search@udm=50");
     public static final String DEFAULT_WARNING_TITLE = "부정행위 감지되었습니다.";
     public static final String DEFAULT_WARNING_MESSAGE = "동양미래대학교 컴퓨터공학부 사무실로 문의해주세요.";
 
     static final int MAX_DOMAINS = 300;
     static final int MAX_PROCESSES = 200;
+    static final int MAX_URLS = 100;
+    static final int MAX_URL_LENGTH = 200;
     static final int MAX_ADDRESSES = 100;
     static final int MAX_TITLE = 60;
     static final int MAX_MESSAGE = 300;
 
     private static final Pattern DOMAIN = Pattern.compile(
             "^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$");
+    private static final Pattern URL_HOST = Pattern.compile(
+            "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$");
+    private static final Pattern URL_PATH = Pattern.compile("^/[A-Za-z0-9._~%/*+-]*$");
+    private static final Pattern URL_QUERY = Pattern.compile("^[A-Za-z0-9._~%*+=-]+(&[A-Za-z0-9._~%*+=-]+)*$");
     private static final Pattern PROCESS = Pattern.compile("^[a-z0-9][a-z0-9 ._()+-]{0,98}$");
     /** 정책에 넣으면 감지 즉시 강제 종료되므로, Windows와 에이전트 동작에 필요한 프로세스는 받지 않는다. */
     private static final java.util.Set<String> PROTECTED_PROCESSES = java.util.Set.of(
@@ -59,12 +67,13 @@ public class ExamPolicyService {
     /** heartbeat마다 조회되므로 변경 시에만 갱신하는 메모리 사본을 둔다. */
     private volatile PolicyView cached;
 
-    public record PolicyView(List<String> blockedDomains, List<String> blockedProcesses,
+    public record PolicyView(List<String> blockedDomains, List<String> blockedProcesses, List<String> blockedUrls,
                              List<String> allowedAddresses, String warningTitle, String warningMessage,
                              long version, String updatedBy, LocalDateTime updatedAt) {
     }
 
-    public record PolicyUpdate(List<String> blockedDomains, List<String> blockedProcesses,
+    /** blockedUrls가 null이면(이 항목을 모르는 구버전 화면) 저장된 값을 그대로 둔다. */
+    public record PolicyUpdate(List<String> blockedDomains, List<String> blockedProcesses, List<String> blockedUrls,
                                List<String> allowedAddresses, String warningTitle, String warningMessage) {
     }
 
@@ -73,7 +82,7 @@ public class ExamPolicyService {
         PolicyView current = cached;
         if (current != null) return current;
         current = repository.findById(ExamPolicy.SINGLETON_ID).map(ExamPolicyService::toView)
-                .orElseGet(() -> new PolicyView(DEFAULT_DOMAINS, DEFAULT_PROCESSES, List.of(),
+                .orElseGet(() -> new PolicyView(DEFAULT_DOMAINS, DEFAULT_PROCESSES, DEFAULT_URLS, List.of(),
                         DEFAULT_WARNING_TITLE, DEFAULT_WARNING_MESSAGE, 0L, null, null));
         cached = current;
         return current;
@@ -87,6 +96,8 @@ public class ExamPolicyService {
                 MAX_DOMAINS, "차단 도메인");
         List<String> processes = normalizeList(update.blockedProcesses(), ExamPolicyService::normalizeProcess,
                 MAX_PROCESSES, "차단 프로그램");
+        List<String> urls = update.blockedUrls() == null ? null : normalizeList(update.blockedUrls(),
+                ExamPolicyService::normalizeUrlFilter, MAX_URLS, "차단 주소");
         List<String> addresses = normalizeList(update.allowedAddresses(), ExamPolicyService::normalizeAddress,
                 MAX_ADDRESSES, "허용 주소");
         String title = normalizeText(update.warningTitle(), MAX_TITLE, "경고 제목");
@@ -99,6 +110,8 @@ public class ExamPolicyService {
         });
         policy.setBlockedDomains(String.join("\n", domains));
         policy.setBlockedProcesses(String.join("\n", processes));
+        if (urls != null) policy.setBlockedUrls(String.join("\n", urls));
+        else if (policy.getBlockedUrls() == null) policy.setBlockedUrls(String.join("\n", DEFAULT_URLS));
         policy.setAllowedAddresses(String.join("\n", addresses));
         policy.setWarningTitle(title);
         policy.setWarningMessage(message);
@@ -109,7 +122,7 @@ public class ExamPolicyService {
         cached = saved;
         auditService.log(actor, "EXAM_POLICY_UPDATED", "EXAM_POLICY", String.valueOf(ExamPolicy.SINGLETON_ID),
                 "{\"version\":" + saved.version() + ",\"domains\":" + domains.size() + ",\"processes\":"
-                        + processes.size() + ",\"allowedAddresses\":" + addresses.size() + "}", ipAddress);
+                        + processes.size() + ",\"urls\":" + split(policy.getBlockedUrls()).size() + ",\"allowedAddresses\":" + addresses.size() + "}", ipAddress);
         return saved;
     }
 
@@ -121,6 +134,7 @@ public class ExamPolicyService {
         result.put("version", policy.version());
         result.put("blockedDomains", policy.blockedDomains());
         result.put("blockedProcesses", policy.blockedProcesses());
+        result.put("blockedUrls", policy.blockedUrls());
         result.put("warningTitle", policy.warningTitle());
         result.put("warningMessage", policy.warningMessage());
         return result;
@@ -162,6 +176,35 @@ public class ExamPolicyService {
         if (slash >= 0) value = value.substring(0, slash);
         value = value.replaceFirst("^\\.", "").replaceFirst("\\.$", "");
         return DOMAIN.matcher(value).matches() ? value : null;
+    }
+
+    /**
+     * Chrome/Edge URL 차단 형식 {@code [스킴://]호스트[/경로][@쿼리]}만 받는다. 사이트 전체가 막히지 않도록
+     * 경로나 쿼리가 반드시 있어야 하며(사이트 전체는 차단 도메인에 입력), 스킴과 호스트만 소문자로 바꾼다.
+     */
+    static String normalizeUrlFilter(String raw) {
+        String value = raw.strip();
+        if (value.isEmpty() || value.length() > MAX_URL_LENGTH) return null;
+        String query = null;
+        int at = value.indexOf('@');
+        if (at >= 0) {
+            query = value.substring(at + 1);
+            value = value.substring(0, at);
+            if (!URL_QUERY.matcher(query).matches()) return null;
+        }
+        String scheme = "";
+        java.util.regex.Matcher schemeMatch = Pattern.compile("^(?i)(https?)://(.*)$").matcher(value);
+        if (schemeMatch.matches()) {
+            scheme = schemeMatch.group(1).toLowerCase(Locale.ROOT) + "://";
+            value = schemeMatch.group(2);
+        }
+        int slash = value.indexOf('/');
+        String host = (slash < 0 ? value : value.substring(0, slash)).toLowerCase(Locale.ROOT);
+        String path = slash < 0 ? "" : value.substring(slash);
+        if (!URL_HOST.matcher(host).matches()) return null;
+        if (!path.isEmpty() && !URL_PATH.matcher(path).matches()) return null;
+        if (path.length() <= 1 && query == null) return null;
+        return scheme + host + path + (query == null ? "" : "@" + query);
     }
 
     /** 경로가 아닌 실행 파일 이름만 받는다. 확장자가 없으면 .exe를 붙인다. */
@@ -214,7 +257,7 @@ public class ExamPolicyService {
 
     private static PolicyView toView(ExamPolicy policy) {
         return new PolicyView(split(policy.getBlockedDomains()), split(policy.getBlockedProcesses()),
-                split(policy.getAllowedAddresses()), policy.getWarningTitle(), policy.getWarningMessage(),
+                split(policy.getBlockedUrls()), split(policy.getAllowedAddresses()), policy.getWarningTitle(), policy.getWarningMessage(),
                 policy.getVersion(), policy.getUpdatedBy(), policy.getUpdatedAt());
     }
 

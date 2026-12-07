@@ -126,6 +126,7 @@ function ExamPolicyTab() {
   const policy = useQuery({ queryKey: ['exam', 'policy'], queryFn: examApi.policy })
   const [domains, setDomains] = useState('')
   const [processes, setProcesses] = useState('')
+  const [urls, setUrls] = useState('')
   const [addresses, setAddresses] = useState('')
   const [warningTitle, setWarningTitle] = useState('')
   const [warningMessage, setWarningMessage] = useState('')
@@ -134,6 +135,7 @@ function ExamPolicyTab() {
     if (!policy.data) return
     setDomains(policy.data.blockedDomains.join('\n'))
     setProcesses(policy.data.blockedProcesses.join('\n'))
+    setUrls(policy.data.blockedUrls.join('\n'))
     setAddresses(policy.data.allowedAddresses.join('\n'))
     setWarningTitle(policy.data.warningTitle)
     setWarningMessage(policy.data.warningMessage)
@@ -145,6 +147,7 @@ function ExamPolicyTab() {
     mutationFn: () => examApi.savePolicy({
       blockedDomains: parseLines(domains),
       blockedProcesses: parseLines(processes),
+      blockedUrls: parseLines(urls),
       allowedAddresses: parseLines(addresses),
       warningTitle,
       warningMessage,
@@ -162,6 +165,8 @@ function ExamPolicyTab() {
         <div className="command-form-grid">
           <label className="command-form-field">차단 사이트 (도메인, 하위 도메인 포함)<textarea value={domains} onChange={(event) => setDomains(event.target.value)} readOnly={!canEdit} rows={8} placeholder="chatgpt.com" /></label>
           <label className="command-form-field">차단 프로그램 (실행 파일 이름)<textarea value={processes} onChange={(event) => setProcesses(event.target.value)} readOnly={!canEdit} rows={8} placeholder="ollama.exe" /></label>
+          <label className="command-form-field full">차단 주소 (도메인으로 막을 수 없는 주소)<textarea value={urls} onChange={(event) => setUrls(event.target.value)} readOnly={!canEdit} rows={4} placeholder="google.com/search@udm=50" /></label>
+          <p className="exam-policy-meta full">형식은 <code>주소/경로@조건</code>입니다. 예: <code>google.com/search@udm=50</code>은 구글 검색의 AI 모드만 막습니다. Chrome과 Edge는 접속 자체를 막고, 방문 기록에 남으면 감지로 기록합니다. 사이트 전체는 위 차단 사이트에 입력하세요.</p>
         </div>
       </section>
       <section className="settings-section"><header><span className="summary-icon"><Globe size={19} /></span><div><h2>인터넷 차단 예외 주소</h2><p>관제 서버, SCMATE 연결, DNS·DHCP, PC가 속한 내부망은 자동으로 허용됩니다. 추가로 열어 둘 IP 주소나 CIDR만 입력하세요.</p></div></header>
