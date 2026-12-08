@@ -52,7 +52,7 @@ public class ExamController {
     }
 
     public record ClassroomUpdate(Boolean aiActivityEnabled, Boolean internetLockdownEnabled,
-                                  Boolean teacherResetEnabled) {
+                                  Boolean teacherResetEnabled, Boolean usbBlockEnabled) {
     }
 
     @GetMapping("/policy")
@@ -84,7 +84,8 @@ public class ExamController {
                                                           Authentication authentication, HttpServletRequest request) {
         if (body == null) throw new IllegalArgumentException("변경할 설정을 지정하세요.");
         return classroomService.update(id, body.aiActivityEnabled(), body.internetLockdownEnabled(),
-                        body.teacherResetEnabled(), actor(authentication), request.getRemoteAddr())
+                        body.teacherResetEnabled(), body.usbBlockEnabled(),
+                        actor(authentication), request.getRemoteAddr())
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }

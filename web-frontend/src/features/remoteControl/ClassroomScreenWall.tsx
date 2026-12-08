@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Expand, LoaderCircle, Minimize2, RefreshCw, X } from 'lucide-react'
+import { Expand, LoaderCircle, Maximize2, Minimize2, RefreshCw, X } from 'lucide-react'
+import { RemoteControlDialog } from './RemoteControlDialog'
 import { useAuth } from '../../auth/AuthProvider'
 import { useDialogFocus } from '../../components/ui/useDialogFocus'
 import { isBrokenPc, isOnlinePc, seatLabel } from '../classrooms/model'
@@ -95,12 +96,13 @@ const accountSessions: ScreenSessions = {
   close: (sessionId) => closeRemoteControlSession(sessionId),
 }
 
-export function ScreenWallTile({ pc, enabled, onStateChange, onSessionChange, sessions = accountSessions }: {
+export function ScreenWallTile({ pc, enabled, onStateChange, onSessionChange, onSelect, sessions = accountSessions }: {
   sessions?: ScreenSessions
   pc: PcStatus
   enabled: boolean
   onStateChange: (macAddress: string, state: TileState) => void
   onSessionChange: (macAddress: string, sessionId: string | null) => void
+  onSelect?: (pc: PcStatus) => void
 }) {
   const targetRef = useRef<HTMLDivElement>(null)
   const rfbRef = useRef<RfbClient | null>(null)
@@ -267,18 +269,39 @@ export function ScreenWallTile({ pc, enabled, onStateChange, onSessionChange, se
     setConnectionGeneration((current) => current + 1)
   }
 
+  const clickable = Boolean(onSelect && connectable)
+  const openZoom = () => {
+    if (clickable) onSelect?.(pc)
+  }
+
   return (
-    <article className={`screen-wall-tile state-${state}`}>
+    <article
+      className={`screen-wall-tile state-${state}${clickable ? ' clickable' : ''}`}
+      role={clickable ? 'button' : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      aria-label={clickable ? `${pc.pcName} 화면 크게 보기` : undefined}
+      title={clickable ? '클릭하여 화면 크게 보기' : undefined}
+      onClick={clickable ? openZoom : undefined}
+      onKeyDown={clickable ? (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          openZoom()
+        }
+      } : undefined}
+    >
       <header>
         <strong title={pc.pcName}>{screenWallPcLabel(pc)}</strong>
-        <span>{tileStateLabel[state]}</span>
+        <span className="screen-wall-tile-meta">
+          {tileStateLabel[state]}
+          {clickable && <Maximize2 size={10} className="screen-wall-zoom-icon" aria-hidden="true" />}
+        </span>
       </header>
       <div className="screen-wall-frame" ref={targetRef} aria-label={`${pc.pcName} 화면`} />
       {state !== 'connected' && (
         <div className={`screen-wall-tile-status ${state}`}>
           {['starting', 'waiting', 'connecting'].includes(state) && <LoaderCircle size={18} className="spin-icon" />}
           <span>{message || tileStateLabel[state]}</span>
-          {state === 'failed' && <button type="button" className="screen-wall-retry" onClick={retry} aria-label={`${pc.pcName} 다시 연결`}><RefreshCw size={13} />다시 연결</button>}
+          {state === 'failed' && <button type="button" className="screen-wall-retry" onClick={(event) => { event.stopPropagation(); retry() }} aria-label={`${pc.pcName} 다시 연결`}><RefreshCw size={13} />다시 연결</button>}
         </div>
       )}
     </article>
@@ -296,8 +319,9 @@ export function ClassroomScreenWall({ room, pcs, onClose }: Props) {
   const [startCount, setStartCount] = useState(() => Math.min(SCREEN_WALL_BATCH_SIZE, wallPcs.length))
   const [states, setStates] = useState<Record<string, TileState>>({})
   const [fullscreen, setFullscreen] = useState(false)
+  const [selectedPc, setSelectedPc] = useState<PcStatus | null>(null)
   const sessionIdsRef = useRef(new Map<string, string>())
-  const dialogRef = useDialogFocus<HTMLElement>(onClose)
+  const dialogRef = useDialogFocus<HTMLElement>(onClose, selectedPc !== null)
 
   const onStateChange = useCallback((macAddress: string, state: TileState) => {
     setStates((current) => current[macAddress] === state ? current : { ...current, [macAddress]: state })
@@ -401,11 +425,19 @@ export function ClassroomScreenWall({ room, pcs, onClose }: Props) {
               enabled={visible && index < startCount}
               onStateChange={onStateChange}
               onSessionChange={onSessionChange}
+              onSelect={setSelectedPc}
             />
           ))}
           {!wallPcs.length && <div className="screen-wall-empty">등록된 PC가 없습니다.</div>}
         </div>
       </section>
+      {selectedPc && (
+        <RemoteControlDialog
+          pc={{ ...selectedPc, groupName: selectedPc.groupName || room.groupName }}
+          mode="view"
+          onClose={() => setSelectedPc(null)}
+        />
+      )}
     </div>
   )
 }

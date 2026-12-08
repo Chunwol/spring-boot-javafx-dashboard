@@ -7,6 +7,7 @@ export interface TeacherPanelState {
   name: string
   aiActivityEnabled: boolean
   internetLockdownEnabled: boolean
+  usbBlockEnabled: boolean
   pcs: PcExamStatus[]
   records: TeacherRecord[]
 }

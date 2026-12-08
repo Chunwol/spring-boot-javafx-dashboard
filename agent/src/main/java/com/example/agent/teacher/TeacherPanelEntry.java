@@ -11,10 +11,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Base64;
 import java.util.function.IntConsumer;
 
@@ -25,6 +29,8 @@ import java.util.function.IntConsumer;
  */
 public class TeacherPanelEntry {
     private static final Logger log = LoggerFactory.getLogger(TeacherPanelEntry.class);
+    static final String ICON_RESOURCE = "/teacher-panel.ico";
+    static final String DEFAULT_ICON_PATH = "C:\\ProgramData\\PCAgent\\teacher-panel.ico";
 
     private final OkHttpClient httpClient;
     private final ObjectMapper mapper;
@@ -121,8 +127,9 @@ public class TeacherPanelEntry {
     private static void writeShortcut(int port) {
         if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return;
         try {
+            String iconPath = port >= 0 ? extractIcon() : null;
             new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand",
-                    Base64.getEncoder().encodeToString(shortcutScript(port).getBytes(StandardCharsets.UTF_16LE)))
+                    Base64.getEncoder().encodeToString(shortcutScript(port, iconPath).getBytes(StandardCharsets.UTF_16LE)))
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .start();
@@ -131,9 +138,32 @@ public class TeacherPanelEntry {
         }
     }
 
+    static String extractIcon() {
+        String programData = System.getenv("ProgramData");
+        Path target = Path.of((programData == null || programData.isBlank()) ? "C:\\ProgramData" : programData,
+                "PCAgent", "teacher-panel.ico");
+        try (InputStream in = TeacherPanelEntry.class.getResourceAsStream(ICON_RESOURCE)) {
+            if (in == null) return null;
+            Files.createDirectories(target.getParent());
+            Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+            return target.toString();
+        } catch (IOException e) {
+            log.warn("시험 감독 아이콘 파일 추출 실패: {}", e.getMessage());
+            return null;
+        }
+    }
+
     static String shortcutScript(int port) {
+        return shortcutScript(port, DEFAULT_ICON_PATH);
+    }
+
+    static String shortcutScript(int port, String iconPath) {
         String path = "$path = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) '시험 감독.lnk'\n";
         if (port < 0) return path + "Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue\n";
+        String iconLine = (iconPath != null && !iconPath.isBlank())
+                ? "$icon = '" + iconPath.replace("'", "''") + "'\n"
+                  + "if (Test-Path -LiteralPath $icon) { $link.IconLocation = \"$icon,0\" }\n"
+                : "";
         return path + """
                 $url = 'http://127.0.0.1:%d/'
                 $edge = @(${env:ProgramFiles(x86)}, $env:ProgramFiles) |
@@ -142,7 +172,8 @@ public class TeacherPanelEntry {
                 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
                 if ($edge) { $link.TargetPath = $edge; $link.Arguments = "--app=$url --no-first-run" }
                 else { $link.TargetPath = "$env:SystemRoot\\explorer.exe"; $link.Arguments = $url }
-                $link.Save()
-                """.formatted(port);
+                $link.Description = '시험 감독'
+                %s$link.Save()
+                """.formatted(port, iconLine);
     }
 }

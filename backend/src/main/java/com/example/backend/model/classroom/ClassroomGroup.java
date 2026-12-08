@@ -51,4 +51,8 @@ public class ClassroomGroup {
     /** 교수PC에서 로그온할 때 크롬·Edge 데이터와 다운로드를 초기화한다. */
     @Column(name = "teacher_reset_enabled", nullable = false)
     private boolean teacherResetEnabled;
+
+    /** 시험용 USB 외장 저장장치(USB 메모리·외장하드·휴대폰 MTP) 차단. 교사 PC 제외. */
+    @Column(name = "usb_block_enabled", nullable = false)
+    private boolean usbBlockEnabled;
 }

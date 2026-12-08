@@ -126,6 +126,28 @@
 
 .screen-wall-tile.state-connected { border-color: #237a4d; }
 .screen-wall-tile.state-failed { border-color: #91424b; }
+.screen-wall-tile.clickable { cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.screen-wall-tile.clickable:hover,
+.screen-wall-tile.clickable:focus-visible {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 1px #60a5fa;
+  outline: none;
+}
+
+.screen-wall-tile-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.screen-wall-zoom-icon {
+  opacity: 0.72;
+}
+
+.screen-wall-tile.clickable:hover .screen-wall-zoom-icon {
+  opacity: 1;
+  color: #93c5fd;
+}
 
 .screen-wall-tile > header {
   z-index: 2;

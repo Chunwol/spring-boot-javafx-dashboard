@@ -37,11 +37,13 @@ public class ExamClassroomService {
     public record ClassroomExamSummary(Long groupId, String name, boolean aiActivityEnabled,
                                        boolean internetLockdownEnabled, int studentPcs, int onlinePcs,
                                        int aiLockedPcs, Map<String, Integer> lockdownStates,
-                                       boolean teacherResetEnabled) {
+                                       boolean teacherResetEnabled, boolean usbBlockEnabled,
+                                       Map<String, Integer> usbBlockStates) {
     }
 
     public record PcExamStatus(String macAddress, String pcName, String ipAddress, String status,
-                               String lockdownState, String lockdownDetail, boolean aiLocked) {
+                               String lockdownState, String lockdownDetail, boolean aiLocked,
+                               String usbBlockState, String usbBlockDetail) {
     }
 
     @Transactional(readOnly = true)
@@ -56,16 +58,18 @@ public class ExamClassroomService {
         return groups.stream().map(group -> {
             List<PcMaster> pcs = pcsByGroup.getOrDefault(group.getId(), List.of());
             Map<String, Integer> states = new LinkedHashMap<>();
+            Map<String, Integer> usbStates = new LinkedHashMap<>();
             int online = 0;
             for (PcMaster pc : pcs) {
                 if (!"ONLINE".equals(pc.getStatus())) continue;
                 online++;
                 states.merge(pc.getExamLockdownState() == null ? "UNKNOWN" : pc.getExamLockdownState(), 1, Integer::sum);
+                usbStates.merge(pc.getExamUsbBlockState() == null ? "UNKNOWN" : pc.getExamUsbBlockState(), 1, Integer::sum);
             }
             int aiLocked = (int) pcs.stream().filter(pc -> locked.contains(pc.getMacAddress())).count();
             return new ClassroomExamSummary(group.getId(), group.getName(), group.isAiActivityEnabled(),
                     group.isInternetLockdownEnabled(), pcs.size(), online, aiLocked, states,
-                    group.isTeacherResetEnabled());
+                    group.isTeacherResetEnabled(), group.isUsbBlockEnabled(), usbStates);
         }).toList();
     }
 
@@ -78,15 +82,18 @@ public class ExamClassroomService {
                 .sorted(Comparator.comparing(pc -> pc.getPcName() == null ? pc.getMacAddress() : pc.getPcName(),
                         String.CASE_INSENSITIVE_ORDER))
                 .map(pc -> new PcExamStatus(pc.getMacAddress(), pc.getPcName(), pc.getIpAddress(), pc.getStatus(),
-                        pc.getExamLockdownState(), pc.getExamLockdownDetail(), locked.contains(pc.getMacAddress())))
+                        pc.getExamLockdownState(), pc.getExamLockdownDetail(), locked.contains(pc.getMacAddress()),
+                        pc.getExamUsbBlockState(), pc.getExamUsbBlockDetail()))
                 .toList());
     }
 
     /** null 값은 변경하지 않는다. 실제로 바뀐 스위치만 감사 기록을 남긴다. */
     @Transactional
     public Optional<ClassroomGroup> update(Long groupId, Boolean aiActivityEnabled, Boolean internetLockdownEnabled,
-                                           Boolean teacherResetEnabled, String actor, String ipAddress) {
-        if (aiActivityEnabled == null && internetLockdownEnabled == null && teacherResetEnabled == null) {
+                                           Boolean teacherResetEnabled, Boolean usbBlockEnabled,
+                                           String actor, String ipAddress) {
+        if (aiActivityEnabled == null && internetLockdownEnabled == null
+                && teacherResetEnabled == null && usbBlockEnabled == null) {
             throw new IllegalArgumentException("변경할 설정을 지정하세요.");
         }
         return groupRepository.findById(groupId).map(group -> {
@@ -104,6 +111,11 @@ public class ExamClassroomService {
                 group.setTeacherResetEnabled(teacherResetEnabled);
                 auditService.log(actor, "TEACHER_PC_RESET_CHANGED", "CLASSROOM", String.valueOf(groupId),
                         "{\"enabled\":" + teacherResetEnabled + "}", ipAddress);
+            }
+            if (usbBlockEnabled != null && group.isUsbBlockEnabled() != usbBlockEnabled) {
+                group.setUsbBlockEnabled(usbBlockEnabled);
+                auditService.log(actor, "USB_BLOCK_CHANGED", "CLASSROOM", String.valueOf(groupId),
+                        "{\"enabled\":" + usbBlockEnabled + "}", ipAddress);
             }
             return groupRepository.save(group);
         });

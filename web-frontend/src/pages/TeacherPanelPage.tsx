@@ -8,6 +8,7 @@ import { useToast } from '../components/ui/ToastProvider'
 import type { ClassroomExamUpdate } from '../features/exam/api'
 import { toggleDialogCopy } from '../features/exam/model'
 import { ScreenWallTile } from '../features/remoteControl/ClassroomScreenWall'
+import { RemoteControlDialog } from '../features/remoteControl/RemoteControlDialog'
 import {
   canStartScreenWallPc,
   nextScreenWallStartCount,
@@ -109,10 +110,11 @@ function TeacherDashboard({ token, onExpired }: { token: string; onExpired: () =
 
   return <main className="teacher-page">
     <section className="content-section">
-      <header className="page-header"><div><h1>{room.name} 시험 감독</h1><p>화면은 보기 전용입니다. 상태와 기록은 3초마다 갱신됩니다.</p></div></header>
+      <header className="page-header"><div><h1>{room.name} 시험 감독</h1><p>화면은 보기 전용이며, 학생 PC를 클릭하면 크게 볼 수 있습니다. 상태와 기록은 3초마다 갱신됩니다.</p></div></header>
       <div className="teacher-controls">
         {switchCard('aiActivityEnabled', 'AI 사용 감지')}
         {switchCard('internetLockdownEnabled', '인터넷 차단')}
+        {switchCard('usbBlockEnabled', 'USB 차단')}
         <div className="teacher-switch">
           <strong>AI 잠금</strong>
           <span className={`status-badge ${locked ? 'offline' : 'online'}`}>{locked ? `${locked}대 잠김` : '없음'}</span>
@@ -142,6 +144,7 @@ function TeacherScreens({ token, room, releasing, onRelease }: {
   const [startCount, setStartCount] = useState(SCREEN_WALL_BATCH_SIZE)
   const sessionIdsRef = useRef(new Map<string, string>())
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
+  const [selectedPc, setSelectedPc] = useState<PcStatus | null>(null)
   // 값이 바뀐 PC의 타일만 새로 만들어 다시 연결한다.
   const [attempts, setAttempts] = useState<Record<string, number>>({})
   const onStateChange = useCallback((macAddress: string, tileState: string) => {
@@ -189,10 +192,22 @@ function TeacherScreens({ token, room, releasing, onRelease }: {
     {failed.size > 0 && <div className="teacher-retry"><span>화면 연결에 실패한 PC {failed.size}대</span><button type="button" className="button secondary compact" onClick={retryFailed}><RefreshCw size={13} />모두 다시 연결</button></div>}
     <div className="teacher-screens">
     {pcs.map((pc, index) => <div key={`${pc.macAddress}-${attempts[pc.macAddress] || 0}`} className={`teacher-seat${lockedMacs.has(pc.macAddress) ? ' ai-locked' : ''}`}>
-      <ScreenWallTile pc={pc} sessions={sessions} enabled={visible && index < startCount && canStartScreenWallPc(pc)} onStateChange={onStateChange} onSessionChange={onSessionChange} />
-      {lockedMacs.has(pc.macAddress) && <div className="teacher-seat-lock"><span>AI 잠금</span><button className="button danger compact" disabled={releasing} onClick={() => onRelease(pc.macAddress)} aria-label={`${pc.pcName} 잠금 해제`}>잠금 해제</button></div>}
+      <ScreenWallTile pc={pc} sessions={sessions} enabled={visible && index < startCount && canStartScreenWallPc(pc)} onStateChange={onStateChange} onSessionChange={onSessionChange} onSelect={setSelectedPc} />
+      {lockedMacs.has(pc.macAddress) && <div className="teacher-seat-lock"><span>AI 잠금</span><button className="button danger compact" disabled={releasing} onClick={(event) => { event.stopPropagation(); onRelease(pc.macAddress) }} aria-label={`${pc.pcName} 잠금 해제`}>잠금 해제</button></div>}
     </div>)}
     </div>
+    {selectedPc && (
+      <RemoteControlDialog
+        pc={{ ...selectedPc, groupName: room.name }}
+        mode="view"
+        sessions={sessions}
+        onPageExitClose={(sessionId) => closeTeacherScreensOnPageExit([sessionId], token)}
+        headerActions={lockedMacs.has(selectedPc.macAddress)
+          ? <button className="button danger compact" disabled={releasing} onClick={() => onRelease(selectedPc.macAddress)}>잠금 해제</button>
+          : undefined}
+        onClose={() => setSelectedPc(null)}
+      />
+    )}
   </div>
 }
 

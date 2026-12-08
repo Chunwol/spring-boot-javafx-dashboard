@@ -27,7 +27,7 @@ class TeacherPanelControllerTest {
         RemoteControlSessionService screens = mock(RemoteControlSessionService.class);
         when(panel.authenticate("token")).thenReturn(33L);
         when(classrooms.pcs(33L)).thenReturn(Optional.of(List.of(new ExamClassroomService.PcExamStatus(
-                "AA:AA", "315-01", "10.0.0.1", "ONLINE", "OFF", null, false))));
+                "AA:AA", "315-01", "10.0.0.1", "ONLINE", "OFF", null, false, "OFF", null))));
         TeacherPanelController controller = new TeacherPanelController(panel, classrooms,
                 mock(ClassroomGroupRepository.class), mock(AiLockReleaseService.class), screens,
                 mock(com.example.backend.repository.ai.AiActivityEventRepository.class));

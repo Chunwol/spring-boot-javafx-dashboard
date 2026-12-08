@@ -28,6 +28,11 @@ const LOCKDOWN_DETAIL_LABELS: Record<string, string> = {
   SCRIPT_TIMEOUT: '방화벽 작업 시간이 초과되었습니다.',
   SCRIPT_NO_RESULT: '방화벽 작업 결과를 받지 못했습니다.',
   SCRIPT_TOO_LARGE: '차단 범위가 너무 많아 적용하지 못했습니다.',
+  USBSTOR_NOT_DISABLED: 'USB 저장장치 드라이버를 차단하지 못했습니다.',
+  UASP_NOT_DISABLED: '외장 USB 스토리지 드라이버를 차단하지 못했습니다.',
+  POLICY_MISSING: '이동식 저장장치 차단 정책이 적용되지 않았습니다.',
+  POLICY_REMOVE_FAILED: '이동식 저장장치 차단 정책을 제거하지 못했습니다.',
+  ACTIVE_USB_DEVICE_PRESENT: '연결된 USB 저장장치 비활성화를 완료하지 못했습니다.',
 }
 
 const FAILED_STATES = new Set(['FAILED', 'UNSUPPORTED'])
@@ -97,6 +102,11 @@ export function toggleDialogCopy(name: string, field: keyof ClassroomExamUpdate,
     return enabled
       ? { title: `${name} 교수PC 초기화`, confirmLabel: '초기화 켜기', description: '교수PC에 로그온할 때마다 크롬·Edge의 로그인, 방문 기록, 즐겨찾기, 저장한 비밀번호를 모두 지우고 다운로드 폴더를 비웁니다. 지운 브라우저 데이터는 되돌릴 수 없고, 다운로드 파일은 그 계정의 숨김 폴더(AppData\\Local\\PCAgent\\download-hold)에 7일 보관합니다.' }
       : { title: `${name} 교수PC 초기화 끄기`, confirmLabel: '초기화 끄기', description: '다음 로그온부터 지우지 않습니다.' }
+  }
+  if (field === 'usbBlockEnabled') {
+    return enabled
+      ? { title: `${name} USB 외장 드라이브 차단`, confirmLabel: 'USB 차단 켜기', description: '학생 PC의 USB 메모리·외장하드·휴대폰 파일 전송(MTP)을 차단하고, 이미 꽂혀 있는 USB 저장장치도 즉시 비활성화합니다. 키보드·마우스·헤드셋과 교사 PC는 정상 동작하며, 끄기 전까지 재부팅 후에도 유지됩니다.' }
+      : { title: `${name} USB 외장 드라이브 차단 해제`, confirmLabel: 'USB 차단 끄기', description: '학생 PC의 USB 저장장치 차단 정책을 해제하고 비활성화된 USB 드라이브를 재부팅 없이 다시 인식되도록 복구합니다.' }
   }
   if (field === 'internetLockdownEnabled') {
     return enabled

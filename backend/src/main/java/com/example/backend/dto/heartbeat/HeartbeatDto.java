@@ -32,6 +32,8 @@ public class HeartbeatDto {
     private String scmateError;
     private String examLockdownState;
     private String examLockdownDetail;
+    private String examUsbBlockState;
+    private String examUsbBlockDetail;
 
     /**
      * 다중 트래픽 샘플 (신규): [[inboundKbps, outboundKbps], ...]

@@ -60,6 +60,7 @@ describe('ExamSettingsPage', () => {
     mocks.classrooms.mockReset().mockResolvedValue([{
       groupId: 315, name: '315호', aiActivityEnabled: true, internetLockdownEnabled: false,
       studentPcs: 40, onlinePcs: 38, aiLockedPcs: 1, lockdownStates: { OFF: 38 }, teacherResetEnabled: false,
+      usbBlockEnabled: false, usbBlockStates: { OFF: 38 },
     }])
     mocks.updateClassroom.mockReset().mockResolvedValue({})
     mocks.pcs.mockReset().mockResolvedValue([])
@@ -86,6 +87,19 @@ describe('ExamSettingsPage', () => {
 
     await user.click(within(dialog).getByRole('button', { name: '차단 켜기' }))
     expect(mocks.updateClassroom).toHaveBeenCalledWith(315, { internetLockdownEnabled: true })
+  })
+
+  it('asks for confirmation before turning on USB block', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('checkbox', { name: '315호 USB 차단' }))
+    expect(mocks.updateClassroom).not.toHaveBeenCalled()
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog).toHaveTextContent('USB 메모리·외장하드·휴대폰 파일 전송(MTP)')
+
+    await user.click(within(dialog).getByRole('button', { name: 'USB 차단 켜기' }))
+    expect(mocks.updateClassroom).toHaveBeenCalledWith(315, { usbBlockEnabled: true })
   })
 
   it('warns what gets erased before turning on the teacher PC reset', async () => {

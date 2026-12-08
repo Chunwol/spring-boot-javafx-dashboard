@@ -160,6 +160,8 @@ public class HeartbeatService {
         LocalDateTime previousScmateObservedAt = pc.getScmateObservedAt();
         String previousExamLockdownState = pc.getExamLockdownState();
         String previousExamLockdownDetail = pc.getExamLockdownDetail();
+        String previousExamUsbBlockState = pc.getExamUsbBlockState();
+        String previousExamUsbBlockDetail = pc.getExamUsbBlockDetail();
 
         pc.setPcName(heartbeat.getHostname());
         pc.setIpAddress(heartbeat.getIpAddress());
@@ -232,6 +234,10 @@ public class HeartbeatService {
             pc.setExamLockdownState(trimToLength(heartbeat.getExamLockdownState().trim(), 30));
             pc.setExamLockdownDetail(trimToLength(heartbeat.getExamLockdownDetail(), 255));
         }
+        if (heartbeat.getExamUsbBlockState() != null && !heartbeat.getExamUsbBlockState().isBlank()) {
+            pc.setExamUsbBlockState(trimToLength(heartbeat.getExamUsbBlockState().trim(), 32));
+            pc.setExamUsbBlockDetail(trimToLength(heartbeat.getExamUsbBlockDetail(), 255));
+        }
 
         // 자동 그룹핑 (IP 매칭 실패 시 기존 groupId를 해제)
         Long groupId = classroomResolutionService.resolveGroupId(heartbeat.getIpAddress(), mac);
@@ -273,7 +279,9 @@ public class HeartbeatService {
             || !Objects.equals(previousScmateError, pc.getScmateError())
             || !Objects.equals(previousScmateWorkflowStage, pc.getScmateWorkflowStage())
             || !Objects.equals(previousExamLockdownState, pc.getExamLockdownState())
-            || !Objects.equals(previousExamLockdownDetail, pc.getExamLockdownDetail());
+            || !Objects.equals(previousExamLockdownDetail, pc.getExamLockdownDetail())
+            || !Objects.equals(previousExamUsbBlockState, pc.getExamUsbBlockState())
+            || !Objects.equals(previousExamUsbBlockDetail, pc.getExamUsbBlockDetail());
         boolean shouldPersistPc = pcStateChanged || shouldPersistByInterval(mac, now, lastPcPersistedAt,
             heartbeatPersistIntervalSeconds);
         if (shouldPersistPc) {
@@ -333,6 +341,7 @@ public class HeartbeatService {
                 examGroup != null && examGroup.isAiActivityEnabled()));
         response.put("internetLockdown", examPolicyService.agentLockdownPolicy(
                 examGroup != null && examGroup.isInternetLockdownEnabled()));
+        response.put("usbBlock", Map.of("enabled", examGroup != null && examGroup.isUsbBlockEnabled()));
         response.put("teacherPanel", teacherPanelService.available(mac));
         response.put("teacherReset", !policyTarget && pc.getGroupId() != null && classroomGroupRepository
                 .findById(pc.getGroupId()).map(ClassroomGroup::isTeacherResetEnabled).orElse(false));

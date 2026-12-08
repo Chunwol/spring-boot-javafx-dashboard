@@ -50,6 +50,7 @@ public class TeacherPanelController {
     }
 
     public record State(long groupId, String name, boolean aiActivityEnabled, boolean internetLockdownEnabled,
+                        boolean usbBlockEnabled,
                         List<ExamClassroomService.PcExamStatus> pcs, List<Record> records) {
     }
 
@@ -57,7 +58,8 @@ public class TeacherPanelController {
     public record Record(Long id, LocalDateTime observedAt, String pcName, String type, String text) {
     }
 
-    public record ClassroomUpdate(Boolean aiActivityEnabled, Boolean internetLockdownEnabled) {
+    public record ClassroomUpdate(Boolean aiActivityEnabled, Boolean internetLockdownEnabled,
+                                  Boolean usbBlockEnabled) {
     }
 
     public record ScreenRequest(String macAddress) {
@@ -81,7 +83,7 @@ public class TeacherPanelController {
         long groupId = panelService.authenticate(token);
         ClassroomGroup group = classroom(groupId);
         return new State(groupId, group.getName(), group.isAiActivityEnabled(), group.isInternetLockdownEnabled(),
-                classroomService.pcs(groupId).orElse(List.of()), recentRecords(groupId));
+                group.isUsbBlockEnabled(), classroomService.pcs(groupId).orElse(List.of()), recentRecords(groupId));
     }
 
     private List<Record> recentRecords(long groupId) {
@@ -99,7 +101,7 @@ public class TeacherPanelController {
                                  @RequestBody ClassroomUpdate body, HttpServletRequest request) {
         long groupId = panelService.authenticate(token);
         classroomService.update(groupId, body.aiActivityEnabled(), body.internetLockdownEnabled(), null,
-                actor(groupId), request.getRemoteAddr());
+                body.usbBlockEnabled(), actor(groupId), request.getRemoteAddr());
         return state(token);
     }
 

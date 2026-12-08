@@ -189,4 +189,14 @@ public class PcMaster {
     @Schema(description = "시험용 인터넷 차단 상태 상세")
     @Column(name = "exam_lockdown_detail", length = 255)
     private String examLockdownDetail;
+
+    /** 에이전트가 보고한 시험용 USB 외장 저장장치 차단 적용 상태 */
+    @Schema(description = "시험용 USB 차단 적용 상태 (OFF, ACTIVE, FAILED 등)")
+    @Column(name = "exam_usb_block_state", length = 32)
+    private String examUsbBlockState;
+
+    /** 시험용 USB 차단 상태의 상세 사유 */
+    @Schema(description = "시험용 USB 차단 상태 상세")
+    @Column(name = "exam_usb_block_detail", length = 255)
+    private String examUsbBlockDetail;
 }

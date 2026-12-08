@@ -1,0 +1,3 @@
+ALTER TABLE classroom_groups ADD COLUMN IF NOT EXISTS usb_block_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE pc_master ADD COLUMN IF NOT EXISTS exam_usb_block_state VARCHAR(32);
+ALTER TABLE pc_master ADD COLUMN IF NOT EXISTS exam_usb_block_detail VARCHAR(255);

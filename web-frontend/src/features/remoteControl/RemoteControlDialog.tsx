@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ClipboardCopy, ClipboardPaste, Expand, Eye, EyeOff, FileUp, Keyboard, LoaderCircle, Maximize2, Minimize2, RefreshCw, X } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
 import { useToast } from '../../components/ui/ToastProvider'
@@ -15,10 +15,27 @@ import { queueRemoteDesktopFiles, waitForRemoteFileTransfers } from './fileTrans
 import { calculateRemoteViewport, type RemoteDisplayLayout, type RemoteScreenMode } from './viewport'
 import './remote-control.css'
 
+export interface RemoteControlSessions {
+  create: typeof createRemoteControlSession
+  get: typeof getRemoteControlSession
+  ticket: typeof issueRemoteControlTicket
+  close: typeof closeRemoteControlSession
+}
+
+const defaultSessions: RemoteControlSessions = {
+  create: (macAddress) => createRemoteControlSession(macAddress),
+  get: (sessionId) => getRemoteControlSession(sessionId),
+  ticket: (sessionId) => issueRemoteControlTicket(sessionId),
+  close: (sessionId) => closeRemoteControlSession(sessionId),
+}
+
 interface Props {
   pc: PcStatus
   onClose: () => void
   mode?: 'control' | 'view'
+  sessions?: RemoteControlSessions
+  onPageExitClose?: (sessionId: string) => void
+  headerActions?: ReactNode
 }
 
 interface RfbClient {
@@ -62,7 +79,7 @@ function failureMessage(error: unknown) {
   return '원격 제어 연결을 시작하지 못했습니다.'
 }
 
-export function RemoteControlDialog({ pc, onClose, mode = 'control' }: Props) {
+export function RemoteControlDialog({ pc, onClose, mode = 'control', sessions = defaultSessions, onPageExitClose, headerActions }: Props) {
   const { token } = useAuth()
   const { showToast } = useToast()
   const viewerOnly = mode === 'view'
@@ -250,9 +267,9 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control' }: Props) {
     const sessionId = sessionIdRef.current
     sessionIdRef.current = null
     if (sessionId) {
-      void closeRemoteControlSession(sessionId).catch(() => undefined)
+      void sessions.close(sessionId).catch(() => undefined)
     }
-  }, [])
+  }, [sessions])
 
   const closeViewer = useCallback(() => {
     releaseSession()
@@ -268,9 +285,9 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control' }: Props) {
     const connect = async () => {
       let oneTimePassword = ''
       try {
-        let session = await createRemoteControlSession(pc.macAddress)
+        let session = await sessions.create(pc.macAddress)
         if (controller.signal.aborted || closingRef.current) {
-          void closeRemoteControlSession(session.sessionId).catch(() => undefined)
+          void sessions.close(session.sessionId).catch(() => undefined)
           return
         }
         sessionIdRef.current = session.sessionId
@@ -279,7 +296,7 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control' }: Props) {
 
         while (session.status === 'PENDING') {
           await wait(800, controller.signal)
-          session = await getRemoteControlSession(session.sessionId)
+          session = await sessions.get(session.sessionId)
         }
         if (session.status === 'FAILED' || session.status === 'CLOSED') {
           throw new Error(session.failureReason || '에이전트가 원격 제어를 준비하지 못했습니다.')
@@ -288,7 +305,7 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control' }: Props) {
           throw new Error(`원격 제어 세션 상태가 올바르지 않습니다: ${session.status}`)
         }
 
-        const ticket = await issueRemoteControlTicket(session.sessionId)
+        const ticket = await sessions.ticket(session.sessionId)
         if (controller.signal.aborted || !rfbTargetRef.current) return
         oneTimePassword = ticket.oneTimePassword
         setState('connecting')
@@ -339,7 +356,7 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control' }: Props) {
             const sessionId = sessionIdRef.current
             sessionIdRef.current = null
             if (sessionId) {
-              const cleanup = closeRemoteControlSession(sessionId).catch(() => undefined)
+              const cleanup = sessions.close(sessionId).catch(() => undefined)
               cleanupPromiseRef.current = cleanup
               void cleanup.finally(() => {
                 if (cleanupPromiseRef.current === cleanup) cleanupPromiseRef.current = null
@@ -358,7 +375,7 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control' }: Props) {
         setStatusText(failureMessage(error))
         const sessionId = sessionIdRef.current
         sessionIdRef.current = null
-        if (sessionId) void closeRemoteControlSession(sessionId).catch(() => undefined)
+        if (sessionId) void sessions.close(sessionId).catch(() => undefined)
       }
     }
 
@@ -376,9 +393,9 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control' }: Props) {
       rfbRef.current = null
       const sessionId = sessionIdRef.current
       sessionIdRef.current = null
-      if (sessionId && !closingRef.current) void closeRemoteControlSession(sessionId).catch(() => undefined)
+      if (sessionId && !closingRef.current) void sessions.close(sessionId).catch(() => undefined)
     }
-  }, [applyViewportLayout, attempt, pc.macAddress, remoteLabel, viewerOnly])
+  }, [applyViewportLayout, attempt, pc.macAddress, remoteLabel, sessions, viewerOnly])
 
   const toggleViewOnly = () => {
     setViewOnly((current) => {
@@ -486,13 +503,29 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control' }: Props) {
   useEffect(() => {
     const onPageHide = () => {
       const sessionId = sessionIdRef.current
-      if (!sessionId || !token || closingRef.current) return
+      if (!sessionId || closingRef.current) return
       closingRef.current = true
-      closeRemoteControlSessionOnPageExit(sessionId, token)
+      if (onPageExitClose) {
+        onPageExitClose(sessionId)
+      } else if (token) {
+        closeRemoteControlSessionOnPageExit(sessionId, token)
+      }
     }
     window.addEventListener('pagehide', onPageHide)
     return () => window.removeEventListener('pagehide', onPageHide)
-  }, [token])
+  }, [onPageExitClose, token])
+
+  useEffect(() => {
+    if (!viewerOnly) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      closeViewer()
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [closeViewer, viewerOnly])
 
   const retry = async () => {
     await cleanupPromiseRef.current
@@ -510,7 +543,13 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control' }: Props) {
   }
 
   return (
-    <div className="remote-control-backdrop" role="presentation">
+    <div
+      className="remote-control-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (viewerOnly && event.target === event.currentTarget) closeViewer()
+      }}
+    >
       <section
         ref={dialogRef}
         className="remote-control-dialog"
@@ -525,6 +564,7 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control' }: Props) {
             <p>{pc.groupName || '미분류'} · {pc.ipAddress || '-'} · {statusText}{fileTransferText ? ` · ${fileTransferText}` : ''}</p>
           </div>
           <div className="remote-control-tools">
+            {headerActions}
             {displayLayout !== 'single' && (
               <div className="remote-screen-segments" role="group" aria-label="화면 선택">
                 <button className={screenMode === 'all' ? 'active' : ''} onClick={() => setScreenMode('all')}>전체</button>

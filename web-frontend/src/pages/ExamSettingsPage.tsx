@@ -60,7 +60,7 @@ function ExamRoomsTab() {
     onSuccess: async (_, { room, field, enabled }) => {
       setPending(null)
       await queryClient.invalidateQueries({ queryKey: ['exam'] })
-      showToast(`${room.name} ${{ aiActivityEnabled: 'AI 사용 감지', internetLockdownEnabled: '인터넷 차단', teacherResetEnabled: '교수PC 초기화' }[field]}을(를) ${enabled ? '켰습니다' : '껐습니다'}.`)
+      showToast(`${room.name} ${{ aiActivityEnabled: 'AI 사용 감지', internetLockdownEnabled: '인터넷 차단', usbBlockEnabled: 'USB 차단', teacherResetEnabled: '교수PC 초기화' }[field]}을(를) ${enabled ? '켰습니다' : '껐습니다'}.`)
     },
     onError: (error) => showToast(errorText(error, '설정을 저장하지 못했습니다.'), 'error'),
   })
@@ -87,14 +87,17 @@ function ExamRoomsTab() {
   const dialog = pending ? toggleDialogCopy(pending.room.name, pending.field, pending.enabled) : null
 
   return <>
-    <div className="table-scroll"><table className="data-table"><thead><tr><th>강의실</th><th>학생 PC (온라인/전체)</th><th>AI 사용 감지</th><th>인터넷 차단</th><th>차단 적용 현황</th><th>AI 잠금</th><th>교수PC 초기화</th><th aria-label="상세" /></tr></thead><tbody>{rooms.data.map((room) => {
+    <div className="table-scroll"><table className="data-table"><thead><tr><th>강의실</th><th>학생 PC (온라인/전체)</th><th>AI 사용 감지</th><th>인터넷 차단</th><th>인터넷 적용 현황</th><th>USB 차단</th><th>USB 적용 현황</th><th>AI 잠금</th><th>교수PC 초기화</th><th aria-label="상세" /></tr></thead><tbody>{rooms.data.map((room) => {
       const chips = lockdownSummary(room.internetLockdownEnabled, room.lockdownStates || {})
+      const usbChips = lockdownSummary(room.usbBlockEnabled, room.usbBlockStates || {})
       return <tr key={room.groupId} onClick={() => setSelectedId(room.groupId)} aria-selected={room.groupId === selectedId}>
         <td><strong>{room.name}</strong></td>
         <td>{room.onlinePcs} / {room.studentPcs}대</td>
         <td>{switchCell(room, 'aiActivityEnabled', 'AI 사용 감지')}</td>
         <td>{switchCell(room, 'internetLockdownEnabled', '인터넷 차단')}</td>
         <td>{chips.length ? <div className="exam-chips">{chips.map((chip) => <span key={chip.label} className={`status-badge ${chip.tone}`}>{chip.label}</span>)}</div> : '-'}</td>
+        <td>{switchCell(room, 'usbBlockEnabled', 'USB 차단')}</td>
+        <td>{usbChips.length ? <div className="exam-chips">{usbChips.map((chip) => <span key={chip.label} className={`status-badge ${chip.tone}`}>{chip.label}</span>)}</div> : '-'}</td>
         <td>{room.aiLockedPcs ? <div className="row-actions"><span className="status-badge offline">{room.aiLockedPcs}대 잠김</span>{canRelease && <button className="button secondary" disabled={release.isPending} onClick={(event) => { event.stopPropagation(); setReleaseRoom(room) }} aria-label={`${room.name} 전체 잠금 해제`}>전체 해제</button>}</div> : '-'}</td>
         <td>{switchCell(room, 'teacherResetEnabled', '교수PC 초기화')}</td>
         <td><div className="row-actions"><button className="icon-button bordered" onClick={(event) => { event.stopPropagation(); setSelectedId(room.groupId) }} aria-label={`${room.name} PC별 상태 보기`}><ChevronRight size={15} /></button></div></td>
@@ -103,12 +106,14 @@ function ExamRoomsTab() {
 
     {selected && <>
       <div className="section-toolbar"><div><h2>{selected.name} PC별 적용 상태</h2><p>교사 PC는 시험 정책 대상에서 제외됩니다. 상태는 10초마다 갱신됩니다.</p></div></div>
-      {pcs.isLoading ? <PageLoading /> : pcs.isError ? <PageError message={errorText(pcs.error, 'PC 상태를 불러오지 못했습니다.')} onRetry={() => void pcs.refetch()} /> : !(pcs.data || []).length ? <EmptyState message="이 강의실에 등록된 학생 PC가 없습니다." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>PC</th><th>IP 주소</th><th>연결</th><th>인터넷 차단</th><th>상세</th><th>AI 잠금</th></tr></thead><tbody>{pcs.data?.map((pc) => <tr key={pc.macAddress}>
+      {pcs.isLoading ? <PageLoading /> : pcs.isError ? <PageError message={errorText(pcs.error, 'PC 상태를 불러오지 못했습니다.')} onRetry={() => void pcs.refetch()} /> : !(pcs.data || []).length ? <EmptyState message="이 강의실에 등록된 학생 PC가 없습니다." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>PC</th><th>IP 주소</th><th>연결</th><th>인터넷 차단</th><th>인터넷 상세</th><th>USB 차단</th><th>USB 상세</th><th>AI 잠금</th></tr></thead><tbody>{pcs.data?.map((pc) => <tr key={pc.macAddress}>
         <td><strong>{pc.pcName || pc.macAddress}</strong></td>
         <td>{pc.ipAddress || '-'}</td>
         <td><span className={`status-badge ${pc.status === 'ONLINE' ? 'online' : 'offline'}`}>{pc.status === 'ONLINE' ? '온라인' : '오프라인'}</span></td>
         <td><span className={`status-badge ${lockdownStateTone(pc.lockdownState)}`}>{lockdownStateLabel(pc.lockdownState)}</span></td>
         <td>{lockdownDetailLabel(pc.lockdownDetail) || '-'}</td>
+        <td><span className={`status-badge ${lockdownStateTone(pc.usbBlockState)}`}>{lockdownStateLabel(pc.usbBlockState)}</span></td>
+        <td>{lockdownDetailLabel(pc.usbBlockDetail) || '-'}</td>
         <td>{pc.aiLocked ? <div className="row-actions"><span className="status-badge offline">잠김</span>{canRelease && <button className="button secondary" disabled={release.isPending} onClick={() => release.mutate({ groupId: selected.groupId, macAddress: pc.macAddress })} aria-label={`${pc.pcName || pc.macAddress} 잠금 해제`}>잠금 해제</button>}</div> : '-'}</td>
       </tr>)}</tbody></table></div>}
     </>}

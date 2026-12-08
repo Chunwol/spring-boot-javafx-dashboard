@@ -7,6 +7,7 @@ import com.example.agent.ai.AiActivityMonitor;
 import com.example.agent.config.AgentConfig;
 import com.example.agent.config.AgentConfigLoader;
 import com.example.agent.exam.InternetLockdownManager;
+import com.example.agent.exam.UsbBlockManager;
 import com.example.agent.hardware.HardwareCollector;
 import com.example.agent.scmate.ScmateController;
 import com.example.agent.update.UpdateCacheServer;
@@ -53,6 +54,7 @@ public class HeartbeatSender {
     private final CommandExecutor commandExecutor;
     private final AiActivityMonitor aiActivityMonitor;
     private final InternetLockdownManager internetLockdownManager;
+    private final UsbBlockManager usbBlockManager;
     private final TeacherPanelEntry teacherPanelEntry;
     private final com.example.agent.teacher.TeacherBootReset teacherBootReset = new com.example.agent.teacher.TeacherBootReset();
     // Process-session identity only. A changed value is not proof of an OS reboot.
@@ -94,6 +96,8 @@ public class HeartbeatSender {
         this.aiActivityMonitor = new AiActivityMonitor(httpClient, mapper, config);
         this.internetLockdownManager = new InternetLockdownManager(mapper, config.getServerUrl());
         this.internetLockdownManager.start();
+        this.usbBlockManager = new UsbBlockManager(mapper);
+        this.usbBlockManager.start();
         this.teacherPanelEntry = new TeacherPanelEntry(httpClient, mapper, config);
         this.agentSessionId = UUID.randomUUID().toString();
         this.systemBootTimeEpochSeconds = resolveSystemBootTimeEpochSeconds(new SystemInfo());
@@ -338,6 +342,7 @@ public class HeartbeatSender {
                         ? mapper.createObjectNode()
                         : mapper.readTree(heartbeatResponse.body);
                 internetLockdownManager.onHeartbeatPolicy(node.path("internetLockdown"));
+                usbBlockManager.onHeartbeatPolicy(node.path("usbBlock"));
                 aiActivityMonitor.applyServerState(node);
                 teacherPanelEntry.apply(node.path("teacherPanel").asBoolean(false));
                 teacherBootReset.apply(node.path("teacherReset").asBoolean(false));
@@ -379,6 +384,8 @@ public class HeartbeatSender {
         body.putAll(currentScmateStatus());
         body.put("examLockdownState", internetLockdownManager.state());
         body.put("examLockdownDetail", internetLockdownManager.detail());
+        body.put("examUsbBlockState", usbBlockManager.state());
+        body.put("examUsbBlockDetail", usbBlockManager.detail());
 
         double[] latest = trafficSamples.isEmpty()
                 ? new double[]{0.0, 0.0}

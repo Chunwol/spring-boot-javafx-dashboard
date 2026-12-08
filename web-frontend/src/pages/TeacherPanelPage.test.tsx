@@ -14,12 +14,28 @@ vi.mock('../features/teacherPanel/api', () => ({
   closeTeacherScreensOnPageExit: vi.fn(),
 }))
 vi.mock('../features/remoteControl/ClassroomScreenWall', () => ({
-  ScreenWallTile: ({ pc, onStateChange }: { pc: { pcName: string; macAddress: string }; onStateChange: (mac: string, state: string) => void }) =>
-    <article onClick={() => onStateChange(pc.macAddress, 'failed')}>{pc.pcName} 화면</article>,
+  ScreenWallTile: ({ pc, onStateChange, onSelect }: {
+    pc: { pcName: string; macAddress: string }
+    onStateChange: (mac: string, state: string) => void
+    onSelect?: (pc: { pcName: string; macAddress: string }) => void
+  }) => (
+    <article>
+      <button type="button" onClick={() => onStateChange(pc.macAddress, 'failed')}>{pc.pcName} 화면</button>
+      <button type="button" onClick={() => onSelect?.(pc)}>{pc.pcName} 크게 보기</button>
+    </article>
+  ),
+}))
+vi.mock('../features/remoteControl/RemoteControlDialog', () => ({
+  RemoteControlDialog: ({ pc, mode, onClose }: { pc: { pcName: string }; mode?: string; onClose: () => void }) => (
+    <div role="dialog" aria-label={`${pc.pcName} 확대 모달`} data-mode={mode}>
+      <span>{pc.pcName} 원격 화면</span>
+      <button type="button" onClick={onClose}>모달 닫기</button>
+    </div>
+  ),
 }))
 
 const room = {
-  groupId: 33, name: '315호', aiActivityEnabled: false, internetLockdownEnabled: false,
+  groupId: 33, name: '315호', aiActivityEnabled: false, internetLockdownEnabled: false, usbBlockEnabled: false,
   pcs: [
     { macAddress: 'AA', pcName: '315-01', status: 'ONLINE', aiLocked: false },
     { macAddress: 'BB', pcName: '315-02', status: 'ONLINE', aiLocked: true },
@@ -60,6 +76,16 @@ describe('TeacherPanelPage', () => {
     expect(mocks.update).not.toHaveBeenCalled()
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '차단 켜기' }))
     expect(mocks.update).toHaveBeenCalledWith('t', { internetLockdownEnabled: true })
+
+    await user.click(screen.getByRole('checkbox', { name: 'USB 차단' }))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'USB 차단 켜기' }))
+    expect(mocks.update).toHaveBeenCalledWith('t', { usbBlockEnabled: true })
+
+    await user.click(screen.getByRole('button', { name: '315-01 크게 보기' }))
+    const modal = screen.getByRole('dialog', { name: '315-01 확대 모달' })
+    expect(modal).toHaveAttribute('data-mode', 'view')
+    await user.click(within(modal).getByRole('button', { name: '모달 닫기' }))
+    expect(screen.queryByRole('dialog', { name: '315-01 확대 모달' })).not.toBeInTheDocument()
   })
 
   it('shows search records and retries failed screens', async () => {
