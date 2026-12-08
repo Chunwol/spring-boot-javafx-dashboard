@@ -112,18 +112,46 @@
 
 ---
 
-## 3. 오류 처리 및 주의사항
+## 3. ON/OFF 꼬임 방지 및 SCMATE(매부팅복구·운영자모드) 정합성 설계
 
-- **내부 디스크 보호:** `exam-usb-block.ps1`는 `BusType -eq 'USB'`와 `Class -eq 'WPD'` 필터를 조합하고, `Get-Disk`의 시스템/부팅 디스크(`IsSystem -or IsBoot`)는 명시적으로 제외한다.
-- **SCMATE 보호 모드:** 학생 PC는 보호 모드로 재부팅 시 원복되므로, 에이전트가 시작 후 첫 하트비트를 받으면 서버의 `usbBlock.enabled`에 따라 자동으로 재적용 또는 해제한다.
-- **알약(백신) 호환:** `hosts` 파일이나 의심스러운 드라이버 설치를 쓰지 않고, Windows 표준 정책 레지스트리와 `PnPDevice` cmdlet만 사용한다.
-- **버전 및 배포:** 에이전트 변경이 포함되므로 구현 완료 후 에이전트 버전을 `1.1.82`로 올린다. 실제 서버 배포 및 315호 PC 적용은 별도 승인 후 진행한다.
+USB 차단은 레지스트리·서비스·PnP 장치 상태를 함께 다루므로, 빠른 연속 토글·비정상 재부팅·SCMATE 모드 전환 시 상태가 꼬이지 않도록 아래 6가지 원칙을 강제한다.
+
+1. **Level-Triggered(최종 상태 수렴) + 재조정 루프**
+   - 에이전트는 "ON 명령 / OFF 명령" 이벤트를 쌓지 않고, 매 하트비트가 내려주는 최신 `desired`(boolean) 값만 갱신한다.
+   - `UsbBlockManager.reconcile()`는 단일 스레드에서 직렬 실행되며, `Apply` 또는 `Release` 실행 도중 `desired` 값이 바뀌었으면 작업이 끝나자마자 **즉시 한 번 더 `reconcile()`를 실행**해 최신 상태로 수렴시킨다. (웹 관리자·교수PC 감독창 동시 클릭이나 1초 간격 ON→OFF→ON 전환에도 꼬이지 않음.)
+2. **원래 값 오염 방지 (Idempotent Snapshot)**
+   - 스냅샷(`C:\ProgramData\PCAgent\exam-usb-snapshot.json`)과 보조 레지스트리 마커(`HKLM:\SOFTWARE\PCAgent\ExamUsbBlock`)에 `OriginalUsbstorStart`, `OriginalUaspStart`를 기록한다.
+   - 이미 스냅샷/마커가 존재할 때 `Apply`가 재실행되더라도 원래 `Start` 값은 절대 덮어쓰지 않는다.
+   - 최초 기록 시에도 현재 서비스 `Start` 값이 이미 `4`(Disabled)라면 `4`를 원래 값으로 저장하지 않고 Windows 기본값 `3`(Manual/Demand)으로 저장한다.
+3. **스냅샷 유실 대비 (운영자 모드·비정상 종료·오염된 BASELINE 복구)**
+   - `Status`는 스냅샷 파일 존재 여부만 보지 않고, **① 스냅샷 파일 ② `HKLM:\SOFTWARE\PCAgent\ExamUsbBlock` 마커 ③ `RemovableStorageDevices`의 두 차단 GUID 키 ④ `USBSTOR`/`UASPStor`의 `Start == 4` ⑤ 비활성화(`Status == Error` / `Problem == 22`)된 USBSTOR·WPD PnP 장치**를 모두 검사한다.
+   - 따라서 운영자 모드에서 ON 상태로 재부팅됐거나, 스냅샷이 유실됐거나, 실수로 ON 상태가 BASELINE에 저장됐더라도 서버 스위치가 `OFF`인 상태로 하트비트를 받으면 첫 `reconcile()`에서 잔여 흔적을 감지해 즉시 `Release`를 실행한다.
+4. **매부팅복구(PROTECTED/RESTART) 모드 동작**
+   - 재부팅 시 디스크와 레지스트리가 깨끗한 BASELINE으로 돌아가므로:
+     - 서버가 `ON` 유지 중이면: 부팅 후 첫 하트비트 수신 즉시 `Apply` 실행 → 차단 재적용(`ACTIVE`).
+     - 서버가 `OFF`이면: 첫 `Status`에서 잔여물 없음 확인 → `leftoverChecked = true`로 전환해 이후 `OFF` 동안 PowerShell을 전혀 호출하지 않음.
+5. **운영자 모드(OPERATOR) 동작 및 서버 단절 워치독**
+   - 운영자 모드에서는 디스크 변경이 재부팅 후에도 유지된다.
+   - 재부팅 후 서버에 연결되면 최신 `usbBlock.enabled`에 맞춰 자동 수렴(`ON`이면 유지/재검증, `OFF`이면 즉시 `Release`).
+   - 만약 운영자 모드에서 차단 `ON` 상태로 서버 연결이 10분 이상 끊기면 워치독이 자동 `Release`를 실행하고 `RELEASED_BY_WATCHDOG`를 기록해 PC가 영구 차단 상태로 고립되는 것을 막는다.
+   - 첫 하트비트 이전에는 기존 차단을 성급히 풀지 않되, 부팅 후 10분간 서버에 끝내 연결되지 않으면 워치독이 잔여 차단을 자동 해제한다.
+6. **해제 시 PnP 장치 완전 복구**
+   - `Release`는 정책 키 삭제 및 `USBSTOR`/`UASPStor` `Start` 원복을 먼저 수행한 뒤, 스냅샷의 `disabledInstanceIds`뿐 아니라 현재 `USBSTOR\*`·`WPD` 중 비활성화(Disabled) 상태인 장치도 함께 `Enable-PnpDevice`로 재활성화한다.
+   - 이미 물리적으로 뽑힌 장치에 대한 `Enable-PnpDevice` 오류는 무시하고 나머지 장치와 스냅샷 정리를 끝까지 완료한다.
 
 ---
 
-## 4. 검증 기준
+## 4. 오류 처리 및 주의사항
+
+- **내부 디스크 보호:** `exam-usb-block.ps1`는 `BusType -eq 'USB'`와 `Class -eq 'WPD'` 필터를 조합하고, `Get-Disk`의 시스템/부팅 디스크(`IsSystem -or IsBoot`)는 명시적으로 제외한다.
+- **알약(백신) 호환:** `hosts` 파일이나 서명 없는 드라이버 설치를 쓰지 않고, Windows 표준 정책 레지스트리와 `PnPDevice` cmdlet만 사용한다.
+- **버전 및 배포:** 에이전트 변경이 포함되므로 구현 완료 후 에이전트 버전을 `1.1.82`로 올린다. 실제 서버 배포 및 315호 PC 적용(운영자 모드 전환·BASELINE 저장 전 USB 차단 OFF 확인 포함)은 별도 승인 후 진행한다.
+
+---
+
+## 5. 검증 기준
 
 1. **백엔드:** `ExamClassroomServiceTest`, `TeacherPanelControllerTest`, `HeartbeatService` 관련 테스트 및 Flyway 마이그레이션(PostgreSQL/SQLite) 테스트 통과.
-2. **에이전트:** `UsbBlockManagerTest`(적용·해제·재적용·10분 워치독·스냅샷 정리), `TeacherPanelEntryTest`(아이콘 경로 및 `.lnk` 스크립트 생성) 통과, `exam-usb-block.ps1` PowerShell 구문 검사 통과.
+2. **에이전트:** `UsbBlockManagerTest`(적용·해제·재적용·연속 ON/OFF 토글 재수렴·스냅샷 유실 복구·10분 워치독·부팅 직후 서버 미응답 워치독), `TeacherPanelEntryTest`(아이콘 경로 및 `.lnk` 스크립트 생성) 통과, `exam-usb-block.ps1` PowerShell 구문 검사 통과.
 3. **프론트엔드:** `ExamSettingsPage.test.tsx`, `TeacherPanelPage.test.tsx`, `ClassroomScreenWall.test.tsx`, `RemoteControlDialog.test.tsx` 통과 및 `npm run build` / `tsc` 통과.
-4. **실기 미검증 구분:** 개발 PC 단위·통합 테스트 통과 후, 실제 315호 학생 PC USB 꽂기/빼기·휴대폰 MTP 차단 및 교수PC 바탕화면 아이콘 렌더링은 배포 후 실기 확인 항목으로 분리한다.
+4. **실기 미검증 구분:** 개발 PC 단위·통합 테스트 통과 후, 실제 315호 학생 PC USB 꽂기/빼기·휴대폰 MTP 차단·운영자모드/매부팅복구 재부팅 전환 및 교수PC 바탕화면 아이콘 렌더링은 배포 후 실기 확인 항목으로 분리한다.
