@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { LockKeyhole, RefreshCw } from 'lucide-react'
+import { LockKeyhole, Power, RefreshCw, RotateCw } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { PageError, PageLoading } from '../components/ui/PageState'
@@ -16,13 +16,18 @@ import {
   SCREEN_WALL_BATCH_INTERVAL_MS,
   SCREEN_WALL_BATCH_SIZE,
 } from '../features/remoteControl/screenWall'
-import { closeTeacherScreensOnPageExit, teacherPanelApi, teacherScreenSessions, type TeacherPanelState, type TeacherRecord } from '../features/teacherPanel/api'
+import { closeTeacherScreensOnPageExit, teacherPanelApi, teacherScreenSessions, type TeacherPanelState, type TeacherPowerAction, type TeacherRecord } from '../features/teacherPanel/api'
 import '../features/remoteControl/screen-wall.css'
 import type { PcStatus } from '../types/dashboard'
 
 // 감독창은 시험 스위치만 다룬다. 교수PC 초기화는 관리자 화면에서만 바꾼다.
 type TeacherSwitch = Exclude<keyof ClassroomExamUpdate, 'teacherResetEnabled'>
 const TOKEN_KEY = 'teacherPanelToken'
+const POWER_COPY: Record<TeacherPowerAction, { label: string; title: string; description: string; done: string; danger: boolean }> = {
+  WOL: { label: '전체 켜기', title: '학생 PC 전체 켜기', description: '꺼져 있는 학생 PC를 모두 켭니다.', done: '켜기 신호를 보냈습니다.', danger: false },
+  REBOOT: { label: '전체 재부팅', title: '학생 PC 전체 재부팅', description: '켜져 있는 학생 PC를 모두 다시 시작합니다. 학생이 작업 중인 내용은 저장되지 않을 수 있습니다.', done: '재부팅을 요청했습니다.', danger: true },
+  SHUTDOWN: { label: '전체 끄기', title: '학생 PC 전체 끄기', description: '켜져 있는 학생 PC를 모두 끕니다. 학생이 작업 중인 내용은 저장되지 않을 수 있습니다.', done: '전원 끄기를 요청했습니다.', danger: true },
+}
 const REOPEN = '바탕화면의 시험 감독 아이콘으로 다시 열어 주세요.'
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback
 const launchCode = () => new URLSearchParams(window.location.hash.slice(1)).get('code')
@@ -79,6 +84,7 @@ function TeacherDashboard({ token, onExpired }: { token: string; onExpired: () =
   const state = useQuery({ queryKey, queryFn: () => teacherPanelApi.state(token), refetchInterval: 3_000, refetchIntervalInBackground: true })
   const [pending, setPending] = useState<{ field: TeacherSwitch; enabled: boolean } | null>(null)
   const [confirmRelease, setConfirmRelease] = useState(false)
+  const [powerAction, setPowerAction] = useState<TeacherPowerAction | null>(null)
   const expired = state.error instanceof ApiError && state.error.status === 401
 
   useEffect(() => { if (expired) onExpired() }, [expired, onExpired])
@@ -92,6 +98,12 @@ function TeacherDashboard({ token, onExpired }: { token: string; onExpired: () =
     mutationFn: (macAddress?: string) => teacherPanelApi.release(token, macAddress),
     onSuccess: async ({ released }) => { setConfirmRelease(false); await queryClient.invalidateQueries({ queryKey }); showToast(`${released}대의 잠금 해제를 요청했습니다.`) },
     onError: (error) => showToast(errorText(error, '잠금을 해제하지 못했습니다.'), 'error'),
+  })
+
+  const power = useMutation({
+    mutationFn: (action: TeacherPowerAction) => teacherPanelApi.power(token, action),
+    onSuccess: ({ queued }, action) => { setPowerAction(null); showToast(queued ? `${POWER_COPY[action].done} (${queued}건)` : '대상 PC가 없습니다.') },
+    onError: (error) => showToast(errorText(error, '전원 명령을 보내지 못했습니다.'), 'error'),
   })
 
   const room = state.data
@@ -120,6 +132,14 @@ function TeacherDashboard({ token, onExpired }: { token: string; onExpired: () =
           <span className={`status-badge ${locked ? 'offline' : 'online'}`}>{locked ? `${locked}대 잠김` : '없음'}</span>
           <button className="button secondary compact" disabled={!locked || release.isPending} onClick={() => setConfirmRelease(true)}>전체 해제</button>
         </div>
+        <div className="teacher-switch">
+          <strong>학생 PC 전원</strong>
+          <div className="teacher-power">
+            <button className="button secondary compact" disabled={power.isPending} onClick={() => setPowerAction('WOL')}><Power size={13} />전체 켜기</button>
+            <button className="button secondary compact" disabled={power.isPending} onClick={() => setPowerAction('REBOOT')}><RotateCw size={13} />전체 재부팅</button>
+            <button className="button danger compact" disabled={power.isPending} onClick={() => setPowerAction('SHUTDOWN')}><Power size={13} />전체 끄기</button>
+          </div>
+        </div>
       </div>
       <div className="teacher-body">
         <TeacherScreens token={token} room={room} releasing={release.isPending} onRelease={(macAddress) => release.mutate(macAddress)} />
@@ -127,6 +147,7 @@ function TeacherDashboard({ token, onExpired }: { token: string; onExpired: () =
       </div>
     </section>
     <ConfirmDialog open={confirmRelease} title="전체 잠금 해제" description={`잠긴 PC ${locked}대를 모두 해제합니다. AI 사이트 탭이나 프로그램이 남은 PC는 다시 잠길 수 있습니다.`} confirmLabel="해제하기" busy={release.isPending} onCancel={() => setConfirmRelease(false)} onConfirm={() => release.mutate(undefined)} />
+    <ConfirmDialog open={Boolean(powerAction)} title={powerAction ? POWER_COPY[powerAction].title : ''} description={powerAction ? POWER_COPY[powerAction].description : ''} confirmLabel={powerAction ? POWER_COPY[powerAction].label : '확인'} danger={powerAction ? POWER_COPY[powerAction].danger : false} busy={power.isPending} onCancel={() => setPowerAction(null)} onConfirm={() => powerAction && power.mutate(powerAction)} />
     <ConfirmDialog open={Boolean(pending)} title={dialog?.title || ''} description={dialog?.description || ''} confirmLabel={dialog?.confirmLabel || '확인'} danger={Boolean(pending?.enabled)} busy={toggle.isPending} onCancel={() => setPending(null)} onConfirm={() => pending && toggle.mutate(pending)} />
   </main>
 }

@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { TeacherPanelPage } from './TeacherPanelPage'
 
-const mocks = vi.hoisted(() => ({ login: vi.fn(), state: vi.fn(), update: vi.fn(), release: vi.fn(), showToast: vi.fn() }))
+const mocks = vi.hoisted(() => ({ login: vi.fn(), state: vi.fn(), update: vi.fn(), release: vi.fn(), power: vi.fn(), showToast: vi.fn() }))
 
 vi.mock('../components/ui/ToastProvider', () => ({ useToast: () => ({ showToast: mocks.showToast }) }))
 vi.mock('../features/teacherPanel/api', () => ({
-  teacherPanelApi: { login: mocks.login, state: mocks.state, update: mocks.update, release: mocks.release },
+  teacherPanelApi: { login: mocks.login, state: mocks.state, update: mocks.update, release: mocks.release, power: mocks.power },
   teacherScreenSessions: () => ({}),
   closeTeacherScreensOnPageExit: vi.fn(),
 }))
@@ -57,6 +57,28 @@ describe('TeacherPanelPage', () => {
     mocks.state.mockReset().mockResolvedValue(room)
     mocks.update.mockReset().mockResolvedValue(room)
     mocks.release.mockReset().mockResolvedValue({ released: 1 })
+    mocks.power.mockReset().mockResolvedValue({ queued: 2 })
+  })
+
+  it('asks before sending a classroom-wide power command', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.type(screen.getByLabelText('비밀번호'), 'panel-test-pw')
+    await user.click(screen.getByRole('button', { name: '열기' }))
+    await screen.findByText('315호 시험 감독')
+
+    await user.click(screen.getByRole('button', { name: '전체 재부팅' }))
+    expect(mocks.power).not.toHaveBeenCalled()
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '전체 재부팅' }))
+    expect(mocks.power).toHaveBeenCalledWith('t', 'REBOOT')
+
+    await user.click(screen.getByRole('button', { name: '전체 끄기' }))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '전체 끄기' }))
+    expect(mocks.power).toHaveBeenLastCalledWith('t', 'SHUTDOWN')
+
+    await user.click(screen.getByRole('button', { name: '전체 켜기' }))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '전체 켜기' }))
+    expect(mocks.power).toHaveBeenLastCalledWith('t', 'WOL')
   })
 
   it('opens with the password, then releases locks and asks before turning on lockdown', async () => {

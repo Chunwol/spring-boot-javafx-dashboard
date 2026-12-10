@@ -30,7 +30,9 @@ class TeacherPanelControllerTest {
                 "AA:AA", "315-01", "10.0.0.1", "ONLINE", "OFF", null, false, "OFF", null))));
         TeacherPanelController controller = new TeacherPanelController(panel, classrooms,
                 mock(ClassroomGroupRepository.class), mock(AiLockReleaseService.class), screens,
-                mock(com.example.backend.repository.ai.AiActivityEventRepository.class));
+                mock(com.example.backend.repository.ai.AiActivityEventRepository.class),
+                mock(com.example.backend.service.command.CommandLifecycleService.class),
+                mock(com.example.backend.service.audit.AuditService.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
 
         controller.createScreen("token", new TeacherPanelController.ScreenRequest("AA:AA"), request);

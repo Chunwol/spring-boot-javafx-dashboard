@@ -30,7 +30,10 @@ function request<T>(token: string, path: string, method = 'GET', body?: unknown)
   })
 }
 
+export type TeacherPowerAction = 'REBOOT' | 'SHUTDOWN' | 'WOL'
+
 export const teacherPanelApi = {
+  power: (token: string, action: TeacherPowerAction) => request<{ queued: number }>(token, '/power', 'POST', { action }),
   login: (code: string, password: string) => apiRequest<{ token: string; groupId: number; name: string }>(
     '/teacher-panel/login', { method: 'POST', body: JSON.stringify({ code, password }) }),
   state: (token: string) => request<TeacherPanelState>(token, '/state'),

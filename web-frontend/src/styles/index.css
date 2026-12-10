@@ -421,6 +421,7 @@ h1, h2, h3, p { margin-top: 0; }
 .teacher-page .content-section { min-height: calc(100vh - 28px); }
 .teacher-reopen { color: var(--muted); font-size: 13px; }
 .teacher-controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.teacher-power { display: flex; gap: 6px; }
 .teacher-switch { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
 /* 열 수는 창 너비를 따른다. 넓으면 8열, 좁아지면 줄어든다. */
 .teacher-screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(180px, 11%)), 1fr)); gap: 8px; }

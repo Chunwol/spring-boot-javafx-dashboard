@@ -1,6 +1,7 @@
 package com.example.backend.controller.teacherpanel;
 
 import com.example.backend.common.exception.ApplicationException;
+import com.example.backend.dto.command.CommandRequestDto;
 import com.example.backend.model.classroom.ClassroomGroup;
 import com.example.backend.remotecontrol.RemoteControlBatchCloseRequest;
 import com.example.backend.repository.ai.AiActivityEventRepository;
@@ -9,6 +10,8 @@ import com.example.backend.remotecontrol.RemoteControlSessionView;
 import com.example.backend.remotecontrol.RemoteControlTicketResponse;
 import com.example.backend.repository.classroom.ClassroomGroupRepository;
 import com.example.backend.service.ai.AiLockReleaseService;
+import com.example.backend.service.audit.AuditService;
+import com.example.backend.service.command.CommandLifecycleService;
 import com.example.backend.service.exam.ExamClassroomService;
 import com.example.backend.service.teacherpanel.TeacherPanelService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -42,6 +45,8 @@ public class TeacherPanelController {
     private final AiLockReleaseService lockReleaseService;
     private final RemoteControlSessionService screenService;
     private final AiActivityEventRepository eventRepository;
+    private final CommandLifecycleService commandService;
+    private final AuditService auditService;
 
     public record LoginRequest(String code, String password) {
     }
@@ -63,6 +68,10 @@ public class TeacherPanelController {
     }
 
     public record ScreenRequest(String macAddress) {
+    }
+
+    /** action: REBOOT(전체 재부팅), SHUTDOWN(전체 끄기), WOL(전체 켜기). */
+    public record PowerRequest(String action) {
     }
 
     /** 에이전트 전용: AgentTokenInterceptor가 확인한 MAC이 등록된 교수PC여야 한다. */
@@ -111,6 +120,26 @@ public class TeacherPanelController {
         long groupId = panelService.authenticate(token);
         return Map.of("released", lockReleaseService.releaseClassroom(groupId, macAddress, actor(groupId),
                 request.getRemoteAddr()));
+    }
+
+    /** 토큰에 묶인 강의실의 학생 PC 전체에만 전원 명령을 낸다. 감독창이 열린 교수PC는 대상이 아니다. */
+    @PostMapping("/power")
+    public Map<String, Object> power(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                                     @RequestBody PowerRequest body, HttpServletRequest request) {
+        long groupId = panelService.authenticate(token);
+        String action = body == null || body.action() == null ? "" : body.action().toUpperCase(java.util.Locale.ROOT);
+        if (!List.of("REBOOT", "SHUTDOWN", "WOL").contains(action)) {
+            throw new ApplicationException("TEACHER_PANEL_BAD_POWER_ACTION", "지원하지 않는 전원 작업입니다.", 400);
+        }
+        CommandRequestDto command = new CommandRequestDto();
+        command.setScope("GROUP");
+        command.setGroupId(groupId);
+        command.setRole("STUDENT");
+        command.setType(action);
+        Map<String, Object> result = commandService.enqueue(command);
+        auditService.log(actor(groupId), "TEACHER_PANEL_POWER_" + action, "CLASSROOM", String.valueOf(groupId),
+                "{}", request.getRemoteAddr());
+        return result;
     }
 
     @PostMapping("/screens")
