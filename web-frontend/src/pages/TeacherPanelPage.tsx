@@ -185,6 +185,16 @@ function TeacherScreens({ token, room, releasing, onRelease }: {
     })
     setFailed(new Set())
   }
+  // 실패하지 않았지만 멈춘 타일까지 포함해 전체를 처음부터 다시 연결한다. 40대에 한꺼번에 붙지 않도록 묶음 시작도 다시 한다.
+  const reconnectAll = () => {
+    setAttempts((current) => {
+      const next = { ...current }
+      for (const pc of pcs) next[pc.macAddress] = (next[pc.macAddress] || 0) + 1
+      return next
+    })
+    setFailed(new Set())
+    setStartCount(SCREEN_WALL_BATCH_SIZE)
+  }
   const onSessionChange = useCallback((macAddress: string, sessionId: string | null) => {
     if (sessionId) sessionIdsRef.current.set(macAddress, sessionId)
     else sessionIdsRef.current.delete(macAddress)
@@ -210,7 +220,11 @@ function TeacherScreens({ token, room, releasing, onRelease }: {
 
   if (!pcs.length) return <p className="teacher-reopen">이 강의실에 등록된 학생 PC가 없습니다.</p>
   return <div>
-    {failed.size > 0 && <div className="teacher-retry"><span>화면 연결에 실패한 PC {failed.size}대</span><button type="button" className="button secondary compact" onClick={retryFailed}><RefreshCw size={13} />모두 다시 연결</button></div>}
+    <div className={failed.size > 0 ? 'teacher-retry failed' : 'teacher-retry'}>
+      <span>{failed.size > 0 ? `화면 연결에 실패한 PC ${failed.size}대` : `학생 화면 ${pcs.length}대`}</span>
+      {failed.size > 0 && <button type="button" className="button secondary compact" onClick={retryFailed}><RefreshCw size={13} />실패한 PC만 다시 연결</button>}
+      <button type="button" className="button secondary compact" onClick={reconnectAll}><RefreshCw size={13} />전체 다시 연결</button>
+    </div>
     <div className="teacher-screens">
     {pcs.map((pc, index) => <div key={`${pc.macAddress}-${attempts[pc.macAddress] || 0}`} className={`teacher-seat${lockedMacs.has(pc.macAddress) ? ' ai-locked' : ''}`}>
       <ScreenWallTile pc={pc} sessions={sessions} enabled={visible && index < startCount && canStartScreenWallPc(pc)} onStateChange={onStateChange} onSessionChange={onSessionChange} onSelect={setSelectedPc} />

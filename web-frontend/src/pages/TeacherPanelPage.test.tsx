@@ -119,7 +119,7 @@ describe('TeacherPanelPage', () => {
     expect(await screen.findByText('검색 · 자바 정렬')).toBeInTheDocument()
     await user.click(screen.getByText('315-01 화면'))
     expect(screen.getByText('화면 연결에 실패한 PC 1대')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '모두 다시 연결' }))
+    await user.click(screen.getByRole('button', { name: '실패한 PC만 다시 연결' }))
     expect(screen.queryByText('화면 연결에 실패한 PC 1대')).not.toBeInTheDocument()
   })
 
