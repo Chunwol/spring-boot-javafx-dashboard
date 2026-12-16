@@ -20,3 +20,6 @@ jobs:
           test -w /volume1 && echo VOLUME1_WRITABLE || echo VOLUME1_READ_ONLY
           test -w /volume1/work-automation && echo WORKLOG_WRITABLE || echo WORKLOG_READ_ONLY
           docker network ls --format '{{.Name}}' | grep -E 'work|bridge' || true
+          docker inspect classroom-github-runner --format 'RUNNER_IMAGE={{.Config.Image}} RESTART={{.HostConfig.RestartPolicy.Name}} USER={{.Config.User}}'
+          docker inspect classroom-github-runner --format '{{range .Mounts}}MOUNT={{.Destination}} {{end}}'
+          docker inspect classroom-github-runner --format '{{range .Config.Env}}ENV_NAME={{index (split . "=") 0}} {{end}}' || true
