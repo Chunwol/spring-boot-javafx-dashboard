@@ -19,6 +19,14 @@ jobs:
           docker image inspect "$image" >/dev/null
           docker run --rm -v /volume1:/hostvolume "$image" sh -c 'mkdir -p /hostvolume/kosaf-monitor'
           docker volume create kosaf-monitor-runner >/dev/null
+          if docker inspect kosaf-github-runner >/dev/null 2>&1; then
+            if [ "$(docker inspect kosaf-github-runner --format '{{.State.Running}}')" = true ]; then
+              echo 'Private repository runner is already running.'
+              exit 0
+            fi
+            docker rm -f kosaf-github-runner >/dev/null
+          fi
+          echo 'Configuring private repository runner.'
           if ! docker inspect kosaf-github-runner >/dev/null 2>&1; then
             docker run --rm \
               -v kosaf-monitor-runner:/runner \
