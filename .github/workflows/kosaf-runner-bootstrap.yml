@@ -28,13 +28,15 @@ jobs:
           fi
           echo 'Configuring private repository runner.'
           if ! docker inspect kosaf-github-runner >/dev/null 2>&1; then
-            docker run --rm \
-              -v kosaf-monitor-runner:/runner \
-              -e RUNNER_REPOSITORY_URL=https://github.com/Chunwol/kosaf-monitor \
-              -e RUNNER_REGISTRATION_TOKEN \
-              -e RUNNER_NAME=kosaf-nas \
-              -e RUNNER_LABELS=kosaf-nas \
-              "$image" configure
+            if ! docker run --rm -v kosaf-monitor-runner:/runner "$image" sh -c 'test -f .runner'; then
+              docker run --rm \
+                -v kosaf-monitor-runner:/runner \
+                -e RUNNER_REPOSITORY_URL=https://github.com/Chunwol/kosaf-monitor \
+                -e RUNNER_REGISTRATION_TOKEN \
+                -e RUNNER_NAME=kosaf-nas \
+                -e RUNNER_LABELS=kosaf-nas \
+                "$image" configure
+            fi
             docker run -d --name kosaf-github-runner --restart always \
               -v kosaf-monitor-runner:/runner \
               -v /var/run/docker.sock:/var/run/docker.sock \
