@@ -1,0 +1,22 @@
+name: Inspect KOSAF deployment capacity
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: [self-hosted, linux, x64, classroom-nas]
+    timeout-minutes: 5
+    steps:
+      - name: Check NAS capacity and container access
+        run: |
+          set -eu
+          export DOCKER_API_VERSION=1.41
+          id -u
+          id -Gn
+          free -m
+          df -h /volume1
+          docker ps --format '{{.Names}} {{.Status}}' | grep -E '^(work-automation|classroom|postgres|redis)' || true
+          test -w /volume1 && echo VOLUME1_WRITABLE || echo VOLUME1_READ_ONLY
+          test -w /volume1/work-automation && echo WORKLOG_WRITABLE || echo WORKLOG_READ_ONLY
+          docker network ls --format '{{.Name}}' | grep -E 'work|bridge' || true
