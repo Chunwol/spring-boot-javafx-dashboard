@@ -17,7 +17,7 @@ jobs:
           export DOCKER_API_VERSION=1.41
           image=classroom-github-runner:2.337.0
           docker image inspect "$image" >/dev/null
-          mkdir -p /volume1/kosaf-monitor
+          docker run --rm -v /volume1:/hostvolume "$image" sh -c 'mkdir -p /hostvolume/kosaf-monitor'
           docker volume create kosaf-monitor-runner >/dev/null
           if ! docker inspect kosaf-github-runner >/dev/null 2>&1; then
             docker run --rm \
