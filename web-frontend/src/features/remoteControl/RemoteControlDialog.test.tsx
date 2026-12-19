@@ -195,6 +195,18 @@ describe('RemoteControlDialog', () => {
     expect(screen.getByRole('button', { name: '원격 화면 종료' })).toBeInTheDocument()
   })
 
+  it('starts view-only and reports when control is allowed', async () => {
+    const onAllowControl = vi.fn()
+    render(<RemoteControlDialog pc={pc} startViewOnly onAllowControl={onAllowControl} onClose={vi.fn()} />)
+
+    expect(await screen.findByText(/연결됨$/)).toBeInTheDocument()
+    expect(mocks.rfbCreated.mock.calls[0][0].viewOnly).toBe(true)
+    expect(onAllowControl).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '제어 허용' }))
+    expect(onAllowControl).toHaveBeenCalledWith('session-id')
+    expect(mocks.rfbCreated.mock.calls[0][0].viewOnly).toBe(false)
+  })
+
   it('closes a session whose create response arrives after the dialog is closed', async () => {
     const creation = deferred<typeof readySession>()
     const onClose = vi.fn()

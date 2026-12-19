@@ -69,13 +69,18 @@ public class SecurityConfig {
                     "/api/v1/ai-activity/events",                    // 에이전트 감지 이벤트: 토큰 검증은 인터셉터에서
                     "/api/v1/teacher-panel/**",                      // 교수PC 감독창: 에이전트 토큰 또는 감독 세션 토큰으로 자체 검증
                     "/teacher",
+                    "/api/v1/help-desk/launch",                      // 문의센터: 에이전트 토큰은 인터셉터에서 확인
+                    "/api/v1/help-desk/faults",                      // 고장 감지 보고: 에이전트 토큰은 인터셉터에서 확인
+                    "/api/v1/help-desk/session",                     // 문의센터: 1회용 코드로 자체 검증
+                    "/api/v1/help-desk/submit",                      // 문의센터: 1회용 코드로 자체 검증
+                    "/help",
                     "/api/v1/heartbeat/**",                           // 하트비트 하위 경로
                     "/api/v1/scripts/*/download",                     // 스크립트 다운로드: 에이전트 토큰으로 접근
                     "/vnc-relay/**",                                // 1회용 relay ticket으로 handshake 인증
                     "/ws/**",                                        // STOMP CONNECT 헤더에서 JWT 인증
                     "/", "/index.html", "/assets/**",              // Browser dashboard static resources
                     "/login", "/classrooms", "/classrooms/**",     // Browser dashboard routes
-                    "/pcs", "/pc", "/pc/**", "/commands", "/tokens", "/broken",
+                    "/pcs", "/pc", "/pc/**", "/commands", "/tokens", "/broken", "/help-desk",
                     "/network", "/network/**", "/reports", "/files", "/script-library",
                     "/settings", "/settings/**", "/ai-activity", "/forbidden",
                     "/favicon.ico", "/favicon.svg", "/icons.svg", "/error",

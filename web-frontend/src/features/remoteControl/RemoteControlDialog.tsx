@@ -36,6 +36,10 @@ interface Props {
   sessions?: RemoteControlSessions
   onPageExitClose?: (sessionId: string) => void
   headerActions?: ReactNode
+  /** control 모드에서 보기 전용으로 시작한다. 사용자가 제어 허용을 눌러야 입력이 전달된다. */
+  startViewOnly?: boolean
+  /** 보기 전용에서 제어 허용으로 바꿀 때 호출된다. */
+  onAllowControl?: (sessionId: string) => void
 }
 
 interface RfbClient {
@@ -79,7 +83,7 @@ function failureMessage(error: unknown) {
   return '원격 제어 연결을 시작하지 못했습니다.'
 }
 
-export function RemoteControlDialog({ pc, onClose, mode = 'control', sessions = defaultSessions, onPageExitClose, headerActions }: Props) {
+export function RemoteControlDialog({ pc, onClose, mode = 'control', sessions = defaultSessions, onPageExitClose, headerActions, startViewOnly = false, onAllowControl }: Props) {
   const { token } = useAuth()
   const { showToast } = useToast()
   const viewerOnly = mode === 'view'
@@ -91,7 +95,7 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control', sessions = 
   const sessionIdRef = useRef<string | null>(null)
   const cleanupPromiseRef = useRef<Promise<void> | null>(null)
   const closingRef = useRef(false)
-  const viewOnlyRef = useRef(viewerOnly)
+  const viewOnlyRef = useRef(viewerOnly || startViewOnly)
   const scaleViewportRef = useRef(true)
   const screenModeRef = useRef<RemoteScreenMode>('all')
   const pasteEventHandledRef = useRef(false)
@@ -99,7 +103,7 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control', sessions = 
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<ViewerState>('starting')
   const [statusText, setStatusText] = useState(`에이전트에 ${remoteLabel} 시작을 요청하는 중입니다.`)
-  const [viewOnly, setViewOnly] = useState(viewerOnly)
+  const [viewOnly, setViewOnly] = useState(viewerOnly || startViewOnly)
   const [scaleViewport, setScaleViewport] = useState(true)
   const [screenMode, setScreenMode] = useState<RemoteScreenMode>('all')
   const [displayLayout, setDisplayLayout] = useState<RemoteDisplayLayout>('single')
@@ -398,12 +402,11 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control', sessions = 
   }, [applyViewportLayout, attempt, pc.macAddress, remoteLabel, sessions, viewerOnly])
 
   const toggleViewOnly = () => {
-    setViewOnly((current) => {
-      const next = !current
-      viewOnlyRef.current = next
-      if (rfbRef.current) rfbRef.current.viewOnly = next
-      return next
-    })
+    const next = !viewOnlyRef.current
+    viewOnlyRef.current = next
+    if (rfbRef.current) rfbRef.current.viewOnly = next
+    setViewOnly(next)
+    if (!next && sessionIdRef.current) onAllowControl?.(sessionIdRef.current)
   }
 
   useEffect(() => {
@@ -581,9 +584,9 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control', sessions = 
             {!viewerOnly && (
               <>
                 <button className="icon-button bordered" onClick={() => void pasteBrowserClipboard()} disabled={state !== 'connected' || viewOnly} aria-label="원격 클립보드 붙여넣기" title="내 클립보드를 원격 PC에 붙여넣기"><ClipboardPaste size={17} /></button>
-                <button className="icon-button bordered" onClick={() => fileInputRef.current?.click()} disabled={state !== 'connected' || viewOnly || fileTransferBusy} aria-label="원격 PC로 파일 보내기" title="원격 PC 바탕화면으로 파일 보내기">
+                {token && <button className="icon-button bordered" onClick={() => fileInputRef.current?.click()} disabled={state !== 'connected' || viewOnly || fileTransferBusy} aria-label="원격 PC로 파일 보내기" title="원격 PC 바탕화면으로 파일 보내기">
                   {fileTransferBusy ? <LoaderCircle size={17} className="spin-icon" /> : <FileUp size={17} />}
-                </button>
+                </button>}
                 <input
                   ref={fileInputRef}
                   className="remote-file-input"
@@ -614,7 +617,7 @@ export function RemoteControlDialog({ pc, onClose, mode = 'control', sessions = 
               if (event.dataTransfer.types.includes('Files')) event.preventDefault()
             }}
             onDrop={(event) => {
-              if (!event.dataTransfer.files.length) return
+              if (!event.dataTransfer.files.length || !token) return
               event.preventDefault()
               void transferRemoteFiles(Array.from(event.dataTransfer.files))
             }}

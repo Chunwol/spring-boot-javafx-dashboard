@@ -343,6 +343,8 @@ public class HeartbeatService {
                 examGroup != null && examGroup.isInternetLockdownEnabled()));
         response.put("usbBlock", Map.of("enabled", examGroup != null && examGroup.isUsbBlockEnabled()));
         response.put("teacherPanel", teacherPanelService.available(mac));
+        // 강의실에 속한 학생 PC에만 바탕화면 문의센터 아이콘을 만든다.
+        response.put("helpDesk", policyTarget);
         response.put("teacherReset", !policyTarget && pc.getGroupId() != null && classroomGroupRepository
                 .findById(pc.getGroupId()).map(ClassroomGroup::isTeacherResetEnabled).orElse(false));
         aiActivityEventRepository.findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(mac).stream()

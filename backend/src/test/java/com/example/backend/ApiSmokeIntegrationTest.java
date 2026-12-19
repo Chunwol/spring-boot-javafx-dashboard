@@ -169,6 +169,47 @@ class ApiSmokeIntegrationTest {
         assertStatus(401, () -> restTemplate.getForEntity(baseUrl() + "/teacher-panel/state", String.class));
     }
 
+    @Test
+    void smoke_helpDeskTakesStudentReportsAndDetectedFaults() throws Exception {
+        String adminToken = loginAndGetBearerToken();
+        String mac = "AA:BB:CC:DD:EE:93";
+        String agentToken = registerAgentAndGetToken(mac, "SMOKE-HELP", "192.168.88.93", "smoke-1.0");
+
+        String code = String.valueOf(parseMap(restTemplate.postForEntity(
+                baseUrl() + "/help-desk/launch", jsonEntity(Map.of(), agentToken), String.class).getBody()).get("code"));
+        Assertions.assertEquals("SMOKE-HELP", parseMap(restTemplate.postForEntity(baseUrl() + "/help-desk/session",
+                new HttpEntity<>(Map.of("code", code), jsonHeaders()), String.class).getBody()).get("pcName"));
+        ResponseEntity<String> submitted = restTemplate.postForEntity(baseUrl() + "/help-desk/submit",
+                new HttpEntity<>(Map.of("code", code, "category", "BROKEN", "message", "smoke monitor off"), jsonHeaders()),
+                String.class);
+        Assertions.assertEquals(200, submitted.getStatusCode().value());
+        assertStatus(403, () -> restTemplate.postForEntity(baseUrl() + "/help-desk/submit",
+                new HttpEntity<>(Map.of("code", code, "category", "BROKEN", "message", "again"), jsonHeaders()), String.class));
+        assertStatus(401, () -> restTemplate.postForEntity(baseUrl() + "/help-desk/launch",
+                new HttpEntity<>(Map.of(), jsonHeaders()), String.class));
+
+        Map<String, Object> faults = Map.of("findings", java.util.List.of(
+                Map.of("code", "BSOD", "key", "boot:1", "detail", "smoke stop code")));
+        Assertions.assertEquals(1, ((Number) parseMap(restTemplate.postForEntity(baseUrl() + "/help-desk/faults",
+                jsonEntity(faults, agentToken), String.class).getBody()).get("created")).intValue());
+        Assertions.assertEquals(0, ((Number) parseMap(restTemplate.postForEntity(baseUrl() + "/help-desk/faults",
+                jsonEntity(faults, agentToken), String.class).getBody()).get("created")).intValue());
+
+        String list = restTemplate.exchange(baseUrl() + "/help-desk/requests?status=OPEN", HttpMethod.GET,
+                jsonBearerEntity(Map.of(), adminToken), String.class).getBody();
+        Assertions.assertTrue(list.contains("smoke monitor off"));
+        Assertions.assertTrue(list.contains("smoke stop code"));
+        assertStatus(401, () -> restTemplate.getForEntity(baseUrl() + "/help-desk/requests", String.class));
+
+        java.util.List<Map<String, Object>> rows = objectMapper.readValue(list, new TypeReference<>() {
+        });
+        Number id = (Number) rows.stream().filter(row -> "SMOKE-HELP".equals(row.get("pcName")))
+                .map(row -> row.get("id")).findFirst().orElseThrow();
+        ResponseEntity<String> done = restTemplate.exchange(baseUrl() + "/help-desk/requests/" + id + "/status",
+                HttpMethod.PUT, jsonBearerEntity(Map.of("status", "DONE"), adminToken), String.class);
+        Assertions.assertEquals("DONE", parseMap(done.getBody()).get("status"));
+    }
+
     private static HttpHeaders jsonHeaders() {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);

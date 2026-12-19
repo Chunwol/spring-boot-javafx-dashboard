@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { TeacherPanelPage } from './TeacherPanelPage'
 
-const mocks = vi.hoisted(() => ({ login: vi.fn(), state: vi.fn(), update: vi.fn(), release: vi.fn(), power: vi.fn(), showToast: vi.fn() }))
+const mocks = vi.hoisted(() => ({ login: vi.fn(), state: vi.fn(), update: vi.fn(), release: vi.fn(), power: vi.fn(), allowControl: vi.fn(), showToast: vi.fn() }))
 
 vi.mock('../components/ui/ToastProvider', () => ({ useToast: () => ({ showToast: mocks.showToast }) }))
 vi.mock('../features/teacherPanel/api', () => ({
-  teacherPanelApi: { login: mocks.login, state: mocks.state, update: mocks.update, release: mocks.release, power: mocks.power },
+  teacherPanelApi: { login: mocks.login, state: mocks.state, update: mocks.update, release: mocks.release, power: mocks.power, allowControl: mocks.allowControl },
   teacherScreenSessions: () => ({}),
   closeTeacherScreensOnPageExit: vi.fn(),
 }))
@@ -26,9 +26,18 @@ vi.mock('../features/remoteControl/ClassroomScreenWall', () => ({
   ),
 }))
 vi.mock('../features/remoteControl/RemoteControlDialog', () => ({
-  RemoteControlDialog: ({ pc, mode, onClose }: { pc: { pcName: string }; mode?: string; onClose: () => void }) => (
-    <div role="dialog" aria-label={`${pc.pcName} 확대 모달`} data-mode={mode}>
+  RemoteControlDialog: ({ pc, mode, startViewOnly, headerActions, onAllowControl, onClose }: {
+    pc: { pcName: string }
+    mode?: string
+    startViewOnly?: boolean
+    headerActions?: React.ReactNode
+    onAllowControl?: (sessionId: string) => void
+    onClose: () => void
+  }) => (
+    <div role="dialog" aria-label={`${pc.pcName} 확대 모달`} data-mode={mode} data-start-view-only={String(Boolean(startViewOnly))}>
       <span>{pc.pcName} 원격 화면</span>
+      {headerActions}
+      <button type="button" onClick={() => onAllowControl?.('session-1')}>제어 허용</button>
       <button type="button" onClick={onClose}>모달 닫기</button>
     </div>
   ),
@@ -58,6 +67,7 @@ describe('TeacherPanelPage', () => {
     mocks.update.mockReset().mockResolvedValue(room)
     mocks.release.mockReset().mockResolvedValue({ released: 1 })
     mocks.power.mockReset().mockResolvedValue({ queued: 2 })
+    mocks.allowControl.mockReset().mockResolvedValue(undefined)
   })
 
   it('asks before sending a classroom-wide power command', async () => {
@@ -70,15 +80,15 @@ describe('TeacherPanelPage', () => {
     await user.click(screen.getByRole('button', { name: '전체 재부팅' }))
     expect(mocks.power).not.toHaveBeenCalled()
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '전체 재부팅' }))
-    expect(mocks.power).toHaveBeenCalledWith('t', 'REBOOT')
+    expect(mocks.power).toHaveBeenCalledWith('t', 'REBOOT', undefined)
 
     await user.click(screen.getByRole('button', { name: '전체 끄기' }))
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '전체 끄기' }))
-    expect(mocks.power).toHaveBeenLastCalledWith('t', 'SHUTDOWN')
+    expect(mocks.power).toHaveBeenLastCalledWith('t', 'SHUTDOWN', undefined)
 
     await user.click(screen.getByRole('button', { name: '전체 켜기' }))
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '전체 켜기' }))
-    expect(mocks.power).toHaveBeenLastCalledWith('t', 'WOL')
+    expect(mocks.power).toHaveBeenLastCalledWith('t', 'WOL', undefined)
   })
 
   it('opens with the password, then releases locks and asks before turning on lockdown', async () => {
@@ -105,9 +115,58 @@ describe('TeacherPanelPage', () => {
 
     await user.click(screen.getByRole('button', { name: '315-01 크게 보기' }))
     const modal = screen.getByRole('dialog', { name: '315-01 확대 모달' })
-    expect(modal).toHaveAttribute('data-mode', 'view')
+    expect(modal).toHaveAttribute('data-start-view-only', 'true')
     await user.click(within(modal).getByRole('button', { name: '모달 닫기' }))
     expect(screen.queryByRole('dialog', { name: '315-01 확대 모달' })).not.toBeInTheDocument()
+  })
+
+  it('controls and powers one student PC from its enlarged screen', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.type(screen.getByLabelText('비밀번호'), 'panel-test-pw')
+    await user.click(screen.getByRole('button', { name: '열기' }))
+    await screen.findByText('315호 시험 감독')
+
+    await user.click(screen.getByRole('button', { name: '315-01 크게 보기' }))
+    const modal = screen.getByRole('dialog', { name: '315-01 확대 모달' })
+    await user.click(within(modal).getByRole('button', { name: '제어 허용' }))
+    expect(mocks.allowControl).toHaveBeenCalledWith('t', 'session-1')
+
+    await user.click(within(modal).getByRole('button', { name: '재부팅' }))
+    expect(mocks.power).not.toHaveBeenCalled()
+    const confirm = screen.getByRole('alertdialog')
+    expect(confirm).toHaveTextContent('315-01 재부팅')
+    await user.click(within(confirm).getByRole('button', { name: '재부팅' }))
+    expect(mocks.power).toHaveBeenCalledWith('t', 'REBOOT', 'AA')
+  })
+
+  it('shows failed exam policies, open reports and wakes a PC that is off', async () => {
+    mocks.state.mockResolvedValue({
+      ...room,
+      internetLockdownEnabled: true,
+      pcs: [
+        { macAddress: 'AA', pcName: '315-01', status: 'ONLINE', aiLocked: false, lockdownState: 'ACTIVE' },
+        { macAddress: 'BB', pcName: '315-02', status: 'ONLINE', aiLocked: false, lockdownState: 'FAILED', lockdownDetail: 'FIREWALL_SERVICE_STOPPED' },
+        { macAddress: 'CC', pcName: '315-03', status: 'OFFLINE', aiLocked: false },
+      ],
+      requests: [{ id: 9, macAddress: 'AA', pcName: '315-01', source: 'STUDENT', category: 'BROKEN', categoryLabel: '고장 신고', message: '마우스가 안 움직여요', status: 'OPEN', createdAt: '2026-12-19T10:20:00' }],
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await user.type(screen.getByLabelText('비밀번호'), 'panel-test-pw')
+    await user.click(screen.getByRole('button', { name: '열기' }))
+    await screen.findByText('315호 시험 감독')
+
+    expect(screen.getByText('차단 중 1')).toBeInTheDocument()
+    expect(screen.getByText('실패 1')).toBeInTheDocument()
+    expect(screen.getByText(/인터넷 차단 실패 · Windows 방화벽 서비스/)).toBeInTheDocument()
+    expect(screen.getByText('문의·고장 1건')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '문의·고장 접수 1건' })).toBeInTheDocument()
+    expect(screen.getByText(/마우스가 안 움직여요/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '315-03 켜기' }))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '켜기' }))
+    expect(mocks.power).toHaveBeenCalledWith('t', 'WOL', 'CC')
   })
 
   it('shows search records and retries failed screens', async () => {

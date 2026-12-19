@@ -1,5 +1,6 @@
 import { apiRequest, getApiBaseUrl } from '../../api/client'
 import type { PcExamStatus, ClassroomExamUpdate } from '../exam/api'
+import type { HelpRequest } from '../helpDesk/api'
 import type { RemoteControlSession, RemoteControlTicket } from '../remoteControl/api'
 
 export interface TeacherPanelState {
@@ -10,6 +11,7 @@ export interface TeacherPanelState {
   usbBlockEnabled: boolean
   pcs: PcExamStatus[]
   records: TeacherRecord[]
+  requests?: HelpRequest[]
 }
 
 export interface TeacherRecord {
@@ -33,7 +35,8 @@ function request<T>(token: string, path: string, method = 'GET', body?: unknown)
 export type TeacherPowerAction = 'REBOOT' | 'SHUTDOWN' | 'WOL'
 
 export const teacherPanelApi = {
-  power: (token: string, action: TeacherPowerAction) => request<{ queued: number }>(token, '/power', 'POST', { action }),
+  power: (token: string, action: TeacherPowerAction, macAddress?: string) => request<{ queued: number }>(token, '/power', 'POST', { action, macAddress }),
+  allowControl: (token: string, sessionId: string) => request<void>(token, `/screens/${encodeURIComponent(sessionId)}/control`, 'POST'),
   login: (code: string, password: string) => apiRequest<{ token: string; groupId: number; name: string }>(
     '/teacher-panel/login', { method: 'POST', body: JSON.stringify({ code, password }) }),
   state: (token: string) => request<TeacherPanelState>(token, '/state'),

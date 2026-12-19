@@ -113,6 +113,11 @@ public class FeaturePermissionAuthorizationFilter extends OncePerRequestFilter {
         }
         if (path.equals("/api/v1/status/performance")) return any(FeaturePermission.REPORT_VIEW);
 
+        if (path.startsWith("/api/v1/help-desk/requests")) {
+            return "GET".equals(method)
+                    ? any(FeaturePermission.BROKEN_PC_VIEW, FeaturePermission.BROKEN_PC_REGISTER_EDIT)
+                    : any(FeaturePermission.BROKEN_PC_REGISTER_EDIT);
+        }
         if (path.startsWith("/api/v1/dashboard/pcs/broken")) {
             if ("GET".equals(method)) return any(FeaturePermission.BROKEN_PC_VIEW);
             if ("DELETE".equals(method)) return any(FeaturePermission.BROKEN_PC_CLEAR);

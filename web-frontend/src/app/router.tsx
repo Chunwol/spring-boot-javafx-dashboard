@@ -23,6 +23,8 @@ const FilesPage = lazy(() => import('../pages/FilesPage').then((module) => ({ de
 const ScriptLibraryPage = lazy(() => import('../pages/ScriptLibraryPage').then((module) => ({ default: module.ScriptLibraryPage })))
 const UsersPage = lazy(() => import('../pages/UsersPage').then((module) => ({ default: module.UsersPage })))
 const ClassroomSettingsPage = lazy(() => import('../pages/ClassroomSettingsPage').then((module) => ({ default: module.ClassroomSettingsPage })))
+const HelpDeskPage = lazy(() => import('../pages/HelpDeskPage').then((module) => ({ default: module.HelpDeskPage })))
+const HelpPage = lazy(() => import('../pages/HelpPage').then((module) => ({ default: module.HelpPage })))
 const TeacherPanelPage = lazy(() => import('../pages/TeacherPanelPage').then((module) => ({ default: module.TeacherPanelPage })))
 const ExamSettingsPage = lazy(() => import('../pages/ExamSettingsPage').then((module) => ({ default: module.ExamSettingsPage })))
 const SystemSettingsPage = lazy(() => import('../pages/SystemSettingsPage').then((module) => ({ default: module.SystemSettingsPage })))
@@ -47,6 +49,7 @@ function HomeRedirect() {
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage />, errorElement: <RouteErrorBoundary /> },
   { path: '/teacher', element: screen(<TeacherPanelPage />), errorElement: <RouteErrorBoundary /> },
+  { path: '/help', element: screen(<HelpPage />), errorElement: <RouteErrorBoundary /> },
   {
     element: <RequireAuth />,
     errorElement: <RouteErrorBoundary />,
@@ -65,6 +68,7 @@ export const router = createBrowserRouter([
         { path: '/pc/tokens', element: <Navigate to="/tokens" replace /> },
         { path: '/broken', element: permissionScreen('BROKEN_PC_VIEW', <BrokenPcsPage />) },
         { path: '/pc/broken', element: <Navigate to="/broken" replace /> },
+        { path: '/help-desk', element: permissionScreen('BROKEN_PC_VIEW', <HelpDeskPage />) },
         { path: '/network', element: permissionScreen('NETWORK_VIEW', <NetworkPage />) },
         { path: '/network/:groupId', element: permissionScreen('NETWORK_VIEW', <NetworkPage />) },
         { path: '/reports', element: permissionScreen('REPORT_VIEW', <ReportsPage />) },

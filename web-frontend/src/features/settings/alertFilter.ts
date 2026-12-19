@@ -5,6 +5,8 @@ export const ALERT_FILTERS = [
   { key: 'SCMATE', label: 'SCMATE 감지', description: '설치 직후 연결 끊김이 감지될 때' },
   { key: 'METRICS_PERF', label: '성능 메트릭', description: '명령 실패율, 지연, API 오류율이 증가할 때' },
   { key: 'OTA_UPDATE', label: '에이전트 업데이트', description: 'OTA 업데이트 결과가 발생할 때' },
+  { key: 'HELP_DESK', label: '학생 문의', description: '학생이 바탕화면 문의센터로 고장·불편을 신고할 때' },
+  { key: 'HARDWARE_FAULT', label: '고장 감지', description: '블루스크린, 디스크·장치 오류, 키보드·마우스 미연결이 감지될 때' },
 ] as const
 
 export const PERFORMANCE_TYPES = [

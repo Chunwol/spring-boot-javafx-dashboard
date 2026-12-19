@@ -17,6 +17,7 @@ public class WebFrontendController {
             "/commands",
             "/tokens",
             "/broken",
+            "/help-desk",
             "/network",
             "/network/{groupId}",
             "/reports",
@@ -28,7 +29,8 @@ public class WebFrontendController {
             "/settings/users",
             "/settings/system",
             "/forbidden",
-            "/teacher"
+            "/teacher",
+            "/help"
     })
     public String webFrontend() {
         return "forward:/index.html";

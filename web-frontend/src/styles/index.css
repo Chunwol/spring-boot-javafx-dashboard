@@ -445,3 +445,27 @@ h1, h2, h3, p { margin-top: 0; }
 .teacher-records li p { margin: 3px 0 0; overflow-wrap: anywhere; }
 .teacher-records li.detected { color: var(--red); background: var(--red-soft); }
 @media (max-width: 900px) { .teacher-body { grid-template-columns: 1fr; }.teacher-records { position: static; height: auto; max-height: 360px; } }
+
+.help-panel { width: min(100%, 460px); }
+.help-categories { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.help-categories legend { padding: 0; }
+.help-categories label { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 10px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 7px; cursor: pointer; }
+.help-categories label.active { border-color: var(--blue); background: var(--blue-soft); }
+.help-categories input { grid-row: span 2; margin: 0; }
+.help-categories strong { font-size: 13px; }
+.help-categories span { color: var(--muted); font-size: 11px; }
+.help-message { width: 100%; padding: 10px 11px; color: var(--text); background: white; border: 1px solid var(--border-strong); border-radius: 6px; resize: vertical; }
+.help-message:focus { border-color: #5b8bd2; outline: 0; box-shadow: 0 0 0 3px rgb(37 99 235 / 10%); }
+.help-note { margin: 8px 0 14px; color: var(--muted); font-size: 11px; }
+.help-done { display: grid; justify-items: center; gap: 4px; padding: 12px 0; text-align: center; color: var(--green); }
+.help-done h2 { margin: 6px 0 2px; color: var(--text); font-size: 17px; }
+.help-done p { margin: 0; color: var(--muted); font-size: 13px; }
+.help-source { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 800; white-space: nowrap; }
+.help-source.auto { color: #a7444e; background: var(--red-soft); }
+.help-source.student { color: #1e5ca8; background: var(--blue-soft); }
+.help-message-cell { min-width: 220px; max-width: 420px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.teacher-seat-warning { padding: 4px 8px; color: #a9323f; background: var(--red-soft); font-size: 11px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teacher-seat-off { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; color: var(--muted); background: var(--surface-subtle); font-size: 11px; }
+.teacher-requests { margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.teacher-requests ol { max-height: 220px; }
+.teacher-requests li { color: #8b4a00; background: var(--amber-soft); }

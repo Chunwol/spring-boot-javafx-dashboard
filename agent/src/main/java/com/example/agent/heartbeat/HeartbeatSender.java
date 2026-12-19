@@ -1,6 +1,8 @@
 package com.example.agent.heartbeat;
 
 import com.example.agent.teacher.TeacherPanelEntry;
+import com.example.agent.helpdesk.HelpDeskEntry;
+import com.example.agent.fault.FaultMonitor;
 import com.example.agent.command.CommandExecutor;
 import com.example.agent.command.PendingCommandResultStore;
 import com.example.agent.ai.AiActivityMonitor;
@@ -56,6 +58,7 @@ public class HeartbeatSender {
     private final InternetLockdownManager internetLockdownManager;
     private final UsbBlockManager usbBlockManager;
     private final TeacherPanelEntry teacherPanelEntry;
+    private final HelpDeskEntry helpDeskEntry;
     private final com.example.agent.teacher.TeacherBootReset teacherBootReset = new com.example.agent.teacher.TeacherBootReset();
     // Process-session identity only. A changed value is not proof of an OS reboot.
     private final String agentSessionId;
@@ -99,6 +102,8 @@ public class HeartbeatSender {
         this.usbBlockManager = new UsbBlockManager(mapper);
         this.usbBlockManager.start();
         this.teacherPanelEntry = new TeacherPanelEntry(httpClient, mapper, config);
+        this.helpDeskEntry = new HelpDeskEntry(httpClient, mapper, config);
+        new FaultMonitor(httpClient, mapper, config).start();
         this.agentSessionId = UUID.randomUUID().toString();
         this.systemBootTimeEpochSeconds = resolveSystemBootTimeEpochSeconds(new SystemInfo());
         this.agentVersion = resolveAgentVersion();
@@ -345,6 +350,7 @@ public class HeartbeatSender {
                 usbBlockManager.onHeartbeatPolicy(node.path("usbBlock"));
                 aiActivityMonitor.applyServerState(node);
                 teacherPanelEntry.apply(node.path("teacherPanel").asBoolean(false));
+                helpDeskEntry.apply(node.path("helpDesk").asBoolean(false));
                 teacherBootReset.apply(node.path("teacherReset").asBoolean(false));
                 aiActivityMonitor.scan(effectiveMac, effectiveHostname);
                 JsonNode cmd = node.get("command");
