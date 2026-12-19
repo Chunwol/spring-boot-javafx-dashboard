@@ -6,6 +6,7 @@ import com.example.backend.service.notification.MailService;
 import com.example.backend.service.realtime.WebSocketService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationListener;
 import org.springframework.scheduling.annotation.Async;
@@ -54,6 +55,7 @@ public class AlertListener implements ApplicationListener<AlertEvent> {
     @Value("${app.alert.email:}")
     private String alertEmail;
 
+    @Autowired
     public AlertListener(MailService mailService,
                          AlertCenterService alertCenterService,
                          WebSocketService webSocketService,
