@@ -649,13 +649,21 @@ public class AgentMain {
     }
 
     private static String buildHiddenPowerShellArgs(String launcher, String watchdogScript) {
-        Path workDir = Path.of(launcher).getParent();
-        String workDirValue = workDir == null ? "" : workDir.toString();
+        String workDirValue = windowsParentDir(launcher);
         String command = "& " + psSingleQuote(watchdogScript)
                 + (workDirValue.isBlank() ? "" : " -InstallDir " + psSingleQuote(workDirValue))
                 + " -LauncherPath " + psSingleQuote(launcher);
         return "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand "
                 + toPowerShellEncodedCommand(command);
+    }
+
+    /** 경로 문자열의 상위 폴더. 테스트를 리눅스에서 돌려도 Windows 경로를 같은 결과로 나눈다. */
+    static String windowsParentDir(String path) {
+        if (path == null) return "";
+        int separator = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'));
+        if (separator <= 0) return "";
+        String parent = path.substring(0, separator);
+        return parent.endsWith(":") ? parent + "\\" : parent;
     }
 
     private static String toPowerShellEncodedCommand(String script) {

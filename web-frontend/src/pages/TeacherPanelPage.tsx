@@ -124,7 +124,7 @@ function TeacherDashboard({ token, onExpired }: { token: string; onExpired: () =
     </section></main>
   }
   const locked = room.pcs.filter((pc) => pc.aiLocked).length
-  const offline = room.pcs.filter((pc) => pc.status?.toUpperCase() !== 'ONLINE').length
+  const offline = room.pcs.filter((pc) => pc.status?.toUpperCase() === 'OFFLINE').length
   const dialog = pending ? toggleDialogCopy(room.name, pending.field, pending.enabled) : null
   const powerCopy = powerAction?.pc
     ? { title: `${powerAction.pc.pcName || powerAction.pc.macAddress} ${SINGLE_POWER_COPY[powerAction.action].label}`, ...SINGLE_POWER_COPY[powerAction.action] }
@@ -275,7 +275,7 @@ function TeacherScreens({ token, room, releasing, onRelease, powering, onPower }
         <ScreenWallTile pc={pc} sessions={sessions} enabled={visible && index < startCount && online} onStateChange={onStateChange} onSessionChange={onSessionChange} onSelect={setSelectedPc} />
         {lockedMacs.has(pc.macAddress) && <div className="teacher-seat-lock"><span>AI 잠금</span><button className="button danger compact" disabled={releasing} onClick={(event) => { event.stopPropagation(); onRelease(pc.macAddress) }} aria-label={`${pc.pcName} 잠금 해제`}>잠금 해제</button></div>}
         {warnings.map((warning) => <div key={warning} className="teacher-seat-warning" title={warning}>{warning}</div>)}
-        {!online && <div className="teacher-seat-off"><span>꺼짐</span><button className="button secondary compact" disabled={powering} onClick={() => onPower('WOL', pc)} aria-label={`${pc.pcName} 켜기`}><Power size={12} />켜기</button></div>}
+        {pc.status?.toUpperCase() === 'OFFLINE' && <div className="teacher-seat-off"><span>꺼짐</span><button className="button secondary compact" disabled={powering} onClick={() => onPower('WOL', pc)} aria-label={`${pc.pcName} 켜기`}><Power size={12} />켜기</button></div>}
       </div>
     })}
     </div>

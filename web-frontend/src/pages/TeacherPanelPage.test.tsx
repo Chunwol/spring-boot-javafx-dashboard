@@ -148,6 +148,7 @@ describe('TeacherPanelPage', () => {
         { macAddress: 'AA', pcName: '315-01', status: 'ONLINE', aiLocked: false, lockdownState: 'ACTIVE' },
         { macAddress: 'BB', pcName: '315-02', status: 'ONLINE', aiLocked: false, lockdownState: 'FAILED', lockdownDetail: 'FIREWALL_SERVICE_STOPPED' },
         { macAddress: 'CC', pcName: '315-03', status: 'OFFLINE', aiLocked: false },
+        { macAddress: 'DD', pcName: '315-04', status: 'BROKEN', aiLocked: false },
       ],
       requests: [{ id: 9, macAddress: 'AA', pcName: '315-01', source: 'STUDENT', category: 'BROKEN', categoryLabel: '고장 신고', message: '마우스가 안 움직여요', status: 'OPEN', createdAt: '2026-12-19T10:20:00' }],
     })
@@ -164,6 +165,8 @@ describe('TeacherPanelPage', () => {
     expect(screen.getByRole('heading', { name: '문의·고장 접수 1건' })).toBeInTheDocument()
     expect(screen.getByText(/마우스가 안 움직여요/)).toBeInTheDocument()
 
+    expect(screen.queryByRole('button', { name: '315-04 켜기' })).not.toBeInTheDocument()
+    expect(screen.getByText(/응답하지 않는 PC 1대/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '315-03 켜기' }))
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '켜기' }))
     expect(mocks.power).toHaveBeenCalledWith('t', 'WOL', 'CC')

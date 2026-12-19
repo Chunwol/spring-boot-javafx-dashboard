@@ -2604,10 +2604,19 @@ public class CommandExecutor {
                 continue;
             }
             Path candidate = normalizedRoot.resolve(user).normalize();
-            if (candidate.getParent() != null
-                    && candidate.getParent().equals(normalizedRoot)
-                    && Files.isDirectory(candidate)) {
+            if (candidate.getParent() == null || !candidate.getParent().equals(normalizedRoot)) {
+                continue;
+            }
+            if (Files.isDirectory(candidate)) {
                 return candidate;
+            }
+            // Windows 사용자 이름은 대소문자를 가리지 않으므로 폴더 이름도 같은 방식으로 찾는다.
+            try (var entries = Files.list(normalizedRoot)) {
+                Path match = entries.filter(Files::isDirectory)
+                        .filter(entry -> entry.getFileName().toString().equalsIgnoreCase(user))
+                        .findFirst().orElse(null);
+                if (match != null) return match;
+            } catch (java.io.IOException ignored) {
             }
         }
         return null;

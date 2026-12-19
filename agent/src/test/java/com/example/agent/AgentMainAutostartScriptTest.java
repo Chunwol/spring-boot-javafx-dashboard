@@ -30,6 +30,13 @@ class AgentMainAutostartScriptTest {
     }
 
     @Test
+    void parentFolderOfAWindowsPathIsTheSameOnAnyOs() {
+        assertThat(AgentMain.windowsParentDir("C:\\Program Files\\PCAgent\\PCAgent.exe")).isEqualTo("C:\\Program Files\\PCAgent");
+        assertThat(AgentMain.windowsParentDir("C:\\PCAgent.exe")).isEqualTo("C:\\");
+        assertThat(AgentMain.windowsParentDir("PCAgent.exe")).isEmpty();
+    }
+
+    @Test
     void registrationScriptStoresHiddenEncodedWatchdogAndBatterySafeSettings() throws Exception {
         String launcher = "C:\\Program Files\\PCAgent\\PCAgent.exe";
         String watchdogScript = "C:\\Program Files\\PCAgent\\app\\agent-watchdog.ps1";
