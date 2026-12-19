@@ -36,6 +36,8 @@ export function useRealtimeUpdates() {
             window.clearTimeout(alertTimer)
             alertTimer = window.setTimeout(() => {
               void queryClient.invalidateQueries({ queryKey: ['alerts'] })
+              // 새 문의·고장 접수도 운영 알림으로 오므로 접수 목록을 바로 다시 읽는다.
+              void queryClient.invalidateQueries({ queryKey: ['help-desk'] })
             }, 250)
           })
         },

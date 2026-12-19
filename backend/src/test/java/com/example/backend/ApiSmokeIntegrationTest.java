@@ -184,7 +184,7 @@ class ApiSmokeIntegrationTest {
                 String.class);
         Assertions.assertEquals(200, submitted.getStatusCode().value());
         assertStatus(403, () -> restTemplate.postForEntity(baseUrl() + "/help-desk/submit",
-                new HttpEntity<>(Map.of("code", code, "category", "BROKEN", "message", "again"), jsonHeaders()), String.class));
+                new HttpEntity<>(Map.of("code", "not-a-code", "category", "BROKEN", "message", "again"), jsonHeaders()), String.class));
         assertStatus(401, () -> restTemplate.postForEntity(baseUrl() + "/help-desk/launch",
                 new HttpEntity<>(Map.of(), jsonHeaders()), String.class));
 
@@ -208,6 +208,13 @@ class ApiSmokeIntegrationTest {
         ResponseEntity<String> done = restTemplate.exchange(baseUrl() + "/help-desk/requests/" + id + "/status",
                 HttpMethod.PUT, jsonBearerEntity(Map.of("status", "DONE"), adminToken), String.class);
         Assertions.assertEquals("DONE", parseMap(done.getBody()).get("status"));
+
+        Number studentId = (Number) rows.stream().filter(row -> "STUDENT".equals(row.get("source"))
+                && "SMOKE-HELP".equals(row.get("pcName"))).map(row -> row.get("id")).findFirst().orElseThrow();
+        restTemplate.exchange(baseUrl() + "/help-desk/requests/" + studentId + "/reply", HttpMethod.PUT,
+                jsonBearerEntity(Map.of("reply", "smoke reply", "done", false), adminToken), String.class);
+        Assertions.assertTrue(restTemplate.postForEntity(baseUrl() + "/help-desk/mine",
+                new HttpEntity<>(Map.of("code", code), jsonHeaders()), String.class).getBody().contains("smoke reply"));
     }
 
     private static HttpHeaders jsonHeaders() {

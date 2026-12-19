@@ -13,7 +13,10 @@ CREATE TABLE help_requests (
     status VARCHAR(10) NOT NULL DEFAULT 'OPEN',
     created_at TIMESTAMP NOT NULL,
     resolved_at TIMESTAMP,
-    resolved_by VARCHAR(100)
+    resolved_by VARCHAR(100),
+    reply VARCHAR(1000),
+    replied_by VARCHAR(100),
+    replied_at TIMESTAMP
 );
 CREATE INDEX idx_help_requests_status_created ON help_requests(status, created_at DESC);
 CREATE INDEX idx_help_requests_group_status ON help_requests(group_id, status);

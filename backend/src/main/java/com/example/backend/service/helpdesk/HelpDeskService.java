@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 학생 문의센터 접수와 에이전트 고장 감지를 하나의 접수 목록으로 다룬다.
- * 학생은 로그인하지 않으므로, 바탕화면 아이콘을 누른 PC의 에이전트가 받은 1회용 코드로 그 PC를 확인한다.
+ * 학생은 로그인하지 않으므로, 바탕화면 아이콘을 누른 PC의 에이전트가 받은 임시 코드(30분)로 그 PC를 확인한다.
  */
 @Service
 public class HelpDeskService {
@@ -40,6 +40,7 @@ public class HelpDeskService {
     static final Duration FAULT_REPEAT_WINDOW = Duration.ofHours(24);
     static final int MAX_MESSAGE = 1000;
     static final int MAX_FINDINGS = 20;
+    static final Duration STUDENT_HISTORY = Duration.ofDays(7);
 
     /** 학생이 고를 수 있는 신고 유형. */
     static final Map<String, String> STUDENT_CATEGORIES = Map.of(
@@ -81,7 +82,13 @@ public class HelpDeskService {
     public record RequestView(Long id, String macAddress, String pcName, String ipAddress, Long groupId,
                               String groupName, String source, String category, String categoryLabel,
                               String faultCode, String message, String status, LocalDateTime createdAt,
-                              LocalDateTime resolvedAt, String resolvedBy) {
+                              LocalDateTime resolvedAt, String resolvedBy, String reply, String repliedBy,
+                              LocalDateTime repliedAt) {
+    }
+
+    /** 학생 화면에 보이는 접수 한 건. 담당자 계정 이름은 보내지 않는다. */
+    public record StudentView(Long id, String categoryLabel, String message, String status, LocalDateTime createdAt,
+                              String reply, LocalDateTime repliedAt) {
     }
 
     @Autowired
@@ -102,7 +109,7 @@ public class HelpDeskService {
         this.clock = clock;
     }
 
-    /** 에이전트 토큰으로 확인한 PC에 문의 화면용 1회용 코드를 준다. */
+    /** 에이전트 토큰으로 확인한 PC에 문의 화면용 임시 코드를 준다. */
     public String createLaunchCode(String macAddress) {
         if (macAddress == null || macAddress.isBlank() || pcRepository.findById(macAddress).isEmpty()) {
             throw new ApplicationException("HELP_DESK_UNKNOWN_PC", "등록된 PC가 아닙니다.", 403);
@@ -140,7 +147,6 @@ public class HelpDeskService {
             throw new ApplicationException("HELP_DESK_TOO_MANY",
                     "이 PC에서 방금 여러 건을 보냈습니다. 잠시 후 다시 보내 주세요.", 429);
         }
-        codes.remove(code);
         HelpRequest request = newRequest(grant.macAddress(), now);
         request.setSource(HelpRequest.SOURCE_STUDENT);
         request.setCategory(normalizedCategory);
@@ -150,6 +156,18 @@ public class HelpDeskService {
                 "[문의센터] " + place(saved) + " " + STUDENT_CATEGORIES.get(normalizedCategory) + ": " + shorten(text, 120),
                 "BROKEN".equals(normalizedCategory) ? "WARNING" : "INFO", "HELP_DESK"));
         return view(saved);
+    }
+
+    /** 이 PC에서 최근 7일 동안 보낸 문의와 답변. 같은 좌석을 쓰는 학생끼리 공유되는 공용 PC 기준이다. */
+    @Transactional(readOnly = true)
+    public List<StudentView> mine(String code) {
+        Grant grant = grant(code);
+        return repository.findTop20ByMacAddressAndSourceAndCreatedAtAfterOrderByCreatedAtDesc(grant.macAddress(),
+                        HelpRequest.SOURCE_STUDENT, now().minus(STUDENT_HISTORY)).stream()
+                .map(request -> new StudentView(request.getId(),
+                        STUDENT_CATEGORIES.getOrDefault(request.getCategory(), "기타 문의"), request.getMessage(),
+                        request.getStatus(), request.getCreatedAt(), request.getReply(), request.getRepliedAt()))
+                .toList();
     }
 
     /**
@@ -217,6 +235,32 @@ public class HelpDeskService {
         return view(request);
     }
 
+    /** 답변을 저장한다. done이면 함께 처리 완료로 바꾼다. 다시 저장하면 이전 답변을 고친다. */
+    @Transactional
+    public RequestView reply(Long id, String text, boolean done, String actor, String ipAddress) {
+        String reply = text == null ? "" : text.strip();
+        if (reply.isEmpty()) {
+            throw new ApplicationException("HELP_DESK_EMPTY_REPLY", "답변 내용을 적어 주세요.", 400);
+        }
+        if (reply.length() > MAX_MESSAGE) {
+            throw new ApplicationException("HELP_DESK_TOO_LONG", "답변은 " + MAX_MESSAGE + "자까지 적을 수 있습니다.", 400);
+        }
+        HelpRequest request = repository.findById(id).orElseThrow(() ->
+                new ApplicationException("HELP_DESK_NOT_FOUND", "접수 내역을 찾을 수 없습니다.", 404));
+        LocalDateTime now = now();
+        request.setReply(reply);
+        request.setRepliedBy(actor);
+        request.setRepliedAt(now);
+        if (done && !HelpRequest.STATUS_DONE.equals(request.getStatus())) {
+            request.setStatus(HelpRequest.STATUS_DONE);
+            request.setResolvedAt(now);
+            request.setResolvedBy(actor);
+        }
+        repository.save(request);
+        auditService.log(actor, "HELP_REQUEST_REPLIED", "HELP_REQUEST", String.valueOf(id), "{}", ipAddress);
+        return view(request);
+    }
+
     private HelpRequest newRequest(String macAddress, LocalDateTime now) {
         PcMaster pc = pcRepository.findById(macAddress).orElse(null);
         HelpRequest request = new HelpRequest();
@@ -269,7 +313,8 @@ public class HelpDeskService {
         return new RequestView(request.getId(), request.getMacAddress(), request.getPcName(), request.getIpAddress(),
                 request.getGroupId(), request.getGroupName(), request.getSource(), request.getCategory(), label,
                 request.getFaultCode(), request.getMessage(), request.getStatus(), request.getCreatedAt(),
-                request.getResolvedAt(), request.getResolvedBy());
+                request.getResolvedAt(), request.getResolvedBy(), request.getReply(), request.getRepliedBy(),
+                request.getRepliedAt());
     }
 
     private static String shorten(String value, int max) {

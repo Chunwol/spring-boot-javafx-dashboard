@@ -62,7 +62,7 @@ class HelpDeskServiceTest {
     }
 
     @Test
-    void studentReportIsBoundToThePcThatOpenedTheIconAndUsesTheCodeOnce() {
+    void studentReportIsBoundToThePcThatOpenedTheIcon() {
         String code = service.createLaunchCode("AA:AA");
         assertThat(service.launchInfo(code)).isEqualTo(new HelpDeskService.LaunchInfo("315-07", "315호"));
 
@@ -76,8 +76,32 @@ class HelpDeskServiceTest {
         assertThat(saved.getValue().getMessage()).isEqualTo("모니터가 안 켜져요");
         assertThat(created.categoryLabel()).isEqualTo("고장 신고");
         verify(events).publishEvent(any(AlertEvent.class));
-        assertThatThrownBy(() -> service.submit(code, "BROKEN", "또 보냄"))
-                .isInstanceOf(ApplicationException.class).hasMessageContaining("다시 열어");
+    }
+
+    @Test
+    void studentSeesThisPcsRecentReportsWithRepliesButNotWhoReplied() {
+        HelpRequest request = new HelpRequest();
+        request.setId(5L);
+        request.setMacAddress("AA:AA");
+        request.setSource(HelpRequest.SOURCE_STUDENT);
+        request.setCategory("BROKEN");
+        request.setMessage("모니터가 안 켜져요");
+        request.setStatus(HelpRequest.STATUS_OPEN);
+        when(repository.findById(5L)).thenReturn(Optional.of(request));
+        when(repository.findTop20ByMacAddressAndSourceAndCreatedAtAfterOrderByCreatedAtDesc(eq("AA:AA"),
+                eq(HelpRequest.SOURCE_STUDENT), any())).thenReturn(List.of(request));
+
+        HelpDeskService.RequestView replied = service.reply(5L, " 전원 케이블을 다시 꽂았습니다. ", true, "admin", "10.0.0.1");
+        assertThat(replied.reply()).isEqualTo("전원 케이블을 다시 꽂았습니다.");
+        assertThat(replied.repliedBy()).isEqualTo("admin");
+        assertThat(replied.status()).isEqualTo(HelpRequest.STATUS_DONE);
+
+        List<HelpDeskService.StudentView> mine = service.mine(service.createLaunchCode("AA:AA"));
+        assertThat(mine).singleElement().satisfies(view -> {
+            assertThat(view.reply()).isEqualTo("전원 케이블을 다시 꽂았습니다.");
+            assertThat(view.categoryLabel()).isEqualTo("고장 신고");
+        });
+        assertThatThrownBy(() -> service.reply(5L, "  ", false, "admin", null)).hasMessageContaining("답변");
     }
 
     @Test

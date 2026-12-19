@@ -15,6 +15,10 @@ public interface HelpRequestRepository extends JpaRepository<HelpRequest, Long> 
             + " AND (:groupId IS NULL OR r.groupId = :groupId) ORDER BY r.createdAt DESC, r.id DESC")
     List<HelpRequest> search(@Param("status") String status, @Param("groupId") Long groupId, Pageable pageable);
 
+    List<HelpRequest> findTop20ByMacAddressAndSourceAndCreatedAtAfterOrderByCreatedAtDesc(String macAddress,
+                                                                                       String source,
+                                                                                       LocalDateTime after);
+
     long countByMacAddressAndSourceAndCreatedAtAfter(String macAddress, String source, LocalDateTime after);
 
     boolean existsByMacAddressAndFingerprintAndStatus(String macAddress, String fingerprint, String status);

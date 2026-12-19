@@ -68,4 +68,14 @@ public class HelpRequest {
 
     @Column(name = "resolved_by", length = 100)
     private String resolvedBy;
+
+    /** 담당자 답변. 학생은 같은 PC의 문의센터에서 본다. */
+    @Column(length = 1000)
+    private String reply;
+
+    @Column(name = "replied_by", length = 100)
+    private String repliedBy;
+
+    @Column(name = "replied_at")
+    private LocalDateTime repliedAt;
 }

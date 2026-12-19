@@ -15,7 +15,7 @@ import java.util.Map;
 
 /**
  * 문의센터 API.
- * launch·faults는 에이전트 토큰, session·submit은 학생 PC가 받은 1회용 코드, requests는 운영자 로그인으로 인증한다.
+ * launch·faults는 에이전트 토큰, session·submit·mine은 학생 PC가 받은 코드, requests는 운영자 로그인으로 인증한다.
  */
 @Tag(name = "HelpDesk", description = "학생 문의센터와 고장 감지 접수")
 @RestController
@@ -39,8 +39,11 @@ public class HelpDeskController {
     public record StatusRequest(String status) {
     }
 
+    public record ReplyRequest(String reply, boolean done) {
+    }
+
     @PostMapping("/launch")
-    @Operation(summary = "에이전트 전용: 문의 화면 1회용 코드 발급")
+    @Operation(summary = "에이전트 전용: 문의 화면 임시 코드 발급")
     public Map<String, String> launch(HttpServletRequest request) {
         return Map.of("code", helpDeskService.createLaunchCode(agentMac(request)));
     }
@@ -57,6 +60,12 @@ public class HelpDeskController {
         if (body == null) throw new ApplicationException("HELP_DESK_EMPTY", "신고 내용을 적어 주세요.", 400);
         HelpDeskService.RequestView created = helpDeskService.submit(body.code(), body.category(), body.message());
         return Map.of("id", created.id());
+    }
+
+    @PostMapping("/mine")
+    @Operation(summary = "이 PC에서 최근 보낸 문의와 답변")
+    public List<HelpDeskService.StudentView> mine(@RequestBody CodeRequest body) {
+        return helpDeskService.mine(body == null ? null : body.code());
     }
 
     @PostMapping("/faults")
@@ -81,6 +90,15 @@ public class HelpDeskController {
     public HelpDeskService.RequestView updateStatus(@PathVariable Long id, @RequestBody StatusRequest body,
                                                     Authentication authentication, HttpServletRequest request) {
         return helpDeskService.updateStatus(id, body == null ? null : body.status(),
+                authentication == null ? "unknown" : authentication.getName(), request.getRemoteAddr());
+    }
+
+    @PutMapping("/requests/{id}/reply")
+    @PreAuthorize(WRITE)
+    @Operation(summary = "접수에 답변 (done이면 처리 완료로 함께 변경)")
+    public HelpDeskService.RequestView reply(@PathVariable Long id, @RequestBody ReplyRequest body,
+                                             Authentication authentication, HttpServletRequest request) {
+        return helpDeskService.reply(id, body == null ? null : body.reply(), body != null && body.done(),
                 authentication == null ? "unknown" : authentication.getName(), request.getRemoteAddr());
     }
 

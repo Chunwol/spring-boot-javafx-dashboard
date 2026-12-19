@@ -304,6 +304,7 @@ function TeacherRecords({ records, detecting, requests }: { records: TeacherReco
       <ol>{requests.map((request) => <li key={request.id}>
         <div><strong>{request.pcName || request.macAddress}</strong><time>{request.createdAt.slice(11, 16)}</time></div>
         <p>{request.source === 'AUTO' ? '자동 감지' : request.categoryLabel} · {request.message}</p>
+        {request.reply && <p className="help-reply">답변 · {request.reply}</p>}
       </li>)}</ol>
     </section>}
     <header><h2>검색·감지 기록</h2><p>{detecting ? '오늘 기록, 최근 100건' : 'AI 사용 감지를 켜야 새 기록이 쌓입니다.'}</p></header>

@@ -28,6 +28,7 @@ import type { FeaturePermission } from '../auth/permissions'
 import { AlertsMenu } from '../components/alerts/AlertsMenu'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { useRealtimeUpdates } from '../features/realtime/useRealtimeUpdates'
+import { HelpDeskAlertProvider, HelpDeskNavBadge } from '../features/helpDesk/alerts'
 
 type NavigationItem = { to: string; label: string; icon: LucideIcon; permission?: FeaturePermission; anyPermission?: ReadonlyArray<FeaturePermission>; adminOnly?: boolean }
 
@@ -54,6 +55,10 @@ const settingsNavigation: ReadonlyArray<NavigationItem> = [
 ]
 
 export function AppShell() {
+  return <HelpDeskAlertProvider><AppShellFrame /></HelpDeskAlertProvider>
+}
+
+function AppShellFrame() {
   const { user, logout, isAdmin, hasPermission } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -123,7 +128,7 @@ export function AppShell() {
         <nav className="sidebar-nav" aria-label="주 메뉴">
           {visibleNavigation.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} onClick={closeSidebar} className={({ isActive }) => isActive ? 'active' : ''}>
-              <Icon size={18} /><span>{label}</span>
+              <Icon size={18} /><span>{label}</span>{to === '/help-desk' && <HelpDeskNavBadge />}
             </NavLink>
           ))}
           <div className="nav-divider" />
