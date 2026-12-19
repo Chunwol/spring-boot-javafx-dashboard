@@ -121,6 +121,17 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   }
 }
 
+/** 이미지처럼 JSON이 아닌 응답을 받는다. 204면 null. */
+export async function apiBlob(path: string, init: RequestInit = {}): Promise<Blob | null> {
+  const response = await fetchWithAuth(path, init)
+  if (response.status === 204) return null
+  if (!response.ok) {
+    const body = await parseResponse(response)
+    throw new ApiError(extractErrorMessage(body, `요청을 처리하지 못했습니다. (${response.status})`), response.status, body)
+  }
+  return response.blob()
+}
+
 export async function downloadFile(path: string, fallbackName: string) {
   const response = await fetchWithAuth(path)
   if (!response.ok) {

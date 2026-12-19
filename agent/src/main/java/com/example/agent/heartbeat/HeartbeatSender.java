@@ -11,6 +11,7 @@ import com.example.agent.config.AgentConfigLoader;
 import com.example.agent.exam.InternetLockdownManager;
 import com.example.agent.exam.UsbBlockManager;
 import com.example.agent.hardware.HardwareCollector;
+import com.example.agent.classroom.ClassroomScreenState;
 import com.example.agent.scmate.ScmateController;
 import com.example.agent.update.UpdateCacheServer;
 import com.example.agent.util.SensitiveDataMasker;
@@ -59,6 +60,7 @@ public class HeartbeatSender {
     private final UsbBlockManager usbBlockManager;
     private final TeacherPanelEntry teacherPanelEntry;
     private final HelpDeskEntry helpDeskEntry;
+    private final ClassroomScreenState classroomScreenState;
     private final com.example.agent.teacher.TeacherBootReset teacherBootReset = new com.example.agent.teacher.TeacherBootReset();
     // Process-session identity only. A changed value is not proof of an OS reboot.
     private final String agentSessionId;
@@ -103,6 +105,7 @@ public class HeartbeatSender {
         this.usbBlockManager.start();
         this.teacherPanelEntry = new TeacherPanelEntry(httpClient, mapper, config);
         this.helpDeskEntry = new HelpDeskEntry(httpClient, mapper, config);
+        this.classroomScreenState = new ClassroomScreenState(mapper);
         new FaultMonitor(httpClient, mapper, config).start();
         this.agentSessionId = UUID.randomUUID().toString();
         this.systemBootTimeEpochSeconds = resolveSystemBootTimeEpochSeconds(new SystemInfo());
@@ -351,6 +354,7 @@ public class HeartbeatSender {
                 aiActivityMonitor.applyServerState(node);
                 teacherPanelEntry.apply(node.path("teacherPanel").asBoolean(false));
                 helpDeskEntry.apply(node.path("helpDesk").asBoolean(false));
+                classroomScreenState.apply(node.get("classroomScreen"));
                 teacherBootReset.apply(node.path("teacherReset").asBoolean(false));
                 aiActivityMonitor.scan(effectiveMac, effectiveHostname);
                 JsonNode cmd = node.get("command");
@@ -782,6 +786,8 @@ public class HeartbeatSender {
                 TRAFFIC_SAMPLE_INTERVAL_SECONDS,
                 TimeUnit.SECONDS
         );
+        // 서버와 끊긴 채 화면 잠금이 남지 않게 주기적으로 확인한다.
+        trafficSamplerService.scheduleAtFixedRate(classroomScreenState::expireIfStale, 60, 60, TimeUnit.SECONDS);
     }
 
     private void captureTrafficSample() {

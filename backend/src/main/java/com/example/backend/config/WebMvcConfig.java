@@ -51,6 +51,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/v1/teacher-panel/launch", // 교수PC 감독창 1회용 코드
                         "/api/v1/help-desk/launch",    // 학생PC 문의센터 임시 코드
                         "/api/v1/help-desk/faults",    // 에이전트 고장 감지 보고
+                        "/api/v1/help-desk/screenshot", // 문의센터 화면 첨부
                         "/api/v1/agent/commands/**",   // 에이전트 명령 조회/응답
                         "/api/v1/agent/uploads",       // 파일 단건 업로드
                         "/api/v1/agent/file-chunks",   // 청크 업로드 시작

@@ -11,8 +11,10 @@ import com.example.backend.remotecontrol.RemoteControlTicketResponse;
 import com.example.backend.repository.classroom.ClassroomGroupRepository;
 import com.example.backend.service.ai.AiLockReleaseService;
 import com.example.backend.service.audit.AuditService;
+import com.example.backend.service.classroom.ClassroomScreenService;
 import com.example.backend.service.command.CommandLifecycleService;
 import com.example.backend.service.exam.ExamClassroomService;
+import com.example.backend.controller.helpdesk.HelpDeskController;
 import com.example.backend.service.helpdesk.HelpDeskService;
 import com.example.backend.service.teacherpanel.TeacherPanelService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -49,6 +51,7 @@ public class TeacherPanelController {
     private final CommandLifecycleService commandService;
     private final AuditService auditService;
     private final HelpDeskService helpDeskService;
+    private final ClassroomScreenService screenStateService;
 
     public record LoginRequest(String code, String password) {
     }
@@ -59,7 +62,19 @@ public class TeacherPanelController {
     public record State(long groupId, String name, boolean aiActivityEnabled, boolean internetLockdownEnabled,
                         boolean usbBlockEnabled,
                         List<ExamClassroomService.PcExamStatus> pcs, List<Record> records,
-                        List<HelpDeskService.RequestView> requests) {
+                        List<HelpDeskService.RequestView> requests, ClassroomScreenService.ScreenState screen) {
+    }
+
+    public record ScreenLockRequest(boolean locked, String message) {
+    }
+
+    public record NoticeRequest(String text) {
+    }
+
+    public record ReplyRequest(String reply, boolean done) {
+    }
+
+    public record StatusRequest(String status) {
     }
 
     /** 검색 기록과 감지 기록 한 줄. */
@@ -96,7 +111,7 @@ public class TeacherPanelController {
         ClassroomGroup group = classroom(groupId);
         return new State(groupId, group.getName(), group.isAiActivityEnabled(), group.isInternetLockdownEnabled(),
                 group.isUsbBlockEnabled(), classroomService.pcs(groupId).orElse(List.of()), recentRecords(groupId),
-                helpDeskService.list("OPEN", groupId, 30));
+                helpDeskService.list("OPEN", groupId, 30), screenStateService.state(group));
     }
 
     private List<Record> recentRecords(long groupId) {
@@ -152,6 +167,60 @@ public class TeacherPanelController {
                 macAddress == null ? "CLASSROOM" : "PC", macAddress == null ? String.valueOf(groupId) : macAddress,
                 "{}", request.getRemoteAddr());
         return result;
+    }
+
+    /** 강의실 학생 PC 화면 잠금과 해제. 시험 시작 전 안내할 때 쓴다. */
+    @PutMapping("/screen-lock")
+    public State screenLock(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                            @RequestBody ScreenLockRequest body, HttpServletRequest request) {
+        long groupId = panelService.authenticate(token);
+        screenStateService.setLocked(groupId, body != null && body.locked(), body == null ? null : body.message(),
+                actor(groupId), request.getRemoteAddr());
+        return state(token);
+    }
+
+    /** 강의실 학생 PC에 공지를 한 번 띄운다. */
+    @PostMapping("/notice")
+    public State notice(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                        @RequestBody NoticeRequest body, HttpServletRequest request) {
+        long groupId = panelService.authenticate(token);
+        screenStateService.sendNotice(groupId, body == null ? null : body.text(), actor(groupId),
+                request.getRemoteAddr());
+        return state(token);
+    }
+
+    @DeleteMapping("/notice")
+    public State clearNotice(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                             HttpServletRequest request) {
+        long groupId = panelService.authenticate(token);
+        screenStateService.clearNotice(groupId, actor(groupId), request.getRemoteAddr());
+        return state(token);
+    }
+
+    /** 이 강의실 접수에만 답변할 수 있다. */
+    @PutMapping("/requests/{id}/reply")
+    public HelpDeskService.RequestView reply(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                                             @PathVariable Long id, @RequestBody ReplyRequest body,
+                                             HttpServletRequest request) {
+        long groupId = panelService.authenticate(token);
+        return helpDeskService.reply(id, body == null ? null : body.reply(), body != null && body.done(),
+                actor(groupId), request.getRemoteAddr(), groupId);
+    }
+
+    @PutMapping("/requests/{id}/status")
+    public HelpDeskService.RequestView requestStatus(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                                                     @PathVariable Long id, @RequestBody StatusRequest body,
+                                                     HttpServletRequest request) {
+        long groupId = panelService.authenticate(token);
+        return helpDeskService.updateStatus(id, body == null ? null : body.status(), actor(groupId),
+                request.getRemoteAddr(), groupId);
+    }
+
+    @GetMapping("/requests/{id}/screenshot")
+    public ResponseEntity<byte[]> requestScreenshot(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                                                    @PathVariable Long id) {
+        var shot = helpDeskService.screenshot(id, panelService.authenticate(token));
+        return HelpDeskController.image(shot.getContentType(), shot.getData());
     }
 
     @PostMapping("/screens")

@@ -455,6 +455,23 @@ h1, h2, h3, p { margin-top: 0; }
 .help-content { max-width: 1120px; margin: 0 auto; padding: 16px 18px 24px; }
 .help-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 16px; }
 .help-form { margin: 0; }
+.help-identity { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 10px; }
+.help-identity .field-label { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 4px; }
+.help-identity input { height: 36px; padding: 0 10px; color: var(--text); background: white; border: 1px solid var(--border-strong); border-radius: 6px; font: inherit; font-weight: 400; }
+.help-identity input:focus { border-color: #5b8bd2; outline: 0; box-shadow: 0 0 0 3px rgb(37 99 235 / 10%); }
+.help-identity input[aria-invalid="true"] { border-color: var(--red); }
+.help-identity input[readonly] { color: #35455c; background: var(--surface-subtle); font-variant-numeric: tabular-nums; }
+.help-screen { display: grid; gap: 6px; margin-top: 10px; }
+.help-screen img { width: 100%; max-height: 180px; object-fit: contain; background: #0f172a; border: 1px solid var(--border); border-radius: 6px; }
+.help-screen img.excluded { opacity: .25; }
+.help-screen small { color: var(--muted); font-size: 11px; }
+.help-screen-toggle { display: inline-flex; align-items: center; gap: 6px; color: #35455c; font-size: 12px; font-weight: 700; }
+.help-card-pc { color: var(--muted); font-size: 11px; }
+.help-student { display: block; color: #35455c; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.help-shot-button { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 0; color: #1e5ca8; background: none; border: 0; font-size: 11px; font-weight: 700; cursor: pointer; }
+.help-shot-dialog img { display: block; width: 100%; max-height: 70vh; object-fit: contain; background: #0f172a; border-radius: 6px; }
+.help-shot-dialog.form-dialog { width: min(100%, 980px); }
+@media (max-width: 640px) { .help-identity { grid-template-columns: 1fr; } }
 .help-categories { display: inline-flex; }
 .help-categories button { min-height: 30px; }
 .help-category-hint { margin: 6px 0 0; color: var(--muted); font-size: 11px; }
@@ -511,3 +528,4 @@ h1, h2, h3, p { margin-top: 0; }
 .teacher-requests { margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
 .teacher-requests ol { max-height: 220px; }
 .teacher-requests li { color: #8b4a00; background: var(--amber-soft); }
+.teacher-records .teacher-request-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px; margin-top: 6px; }

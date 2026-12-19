@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { LockKeyhole, Power, RefreshCw, RotateCw } from 'lucide-react'
+import { Check, Image as ImageIcon, LockKeyhole, Megaphone, MessageSquareReply, Power, RefreshCw, RotateCw, Unlock, X } from 'lucide-react'
 import type { HelpRequest } from '../features/helpDesk/api'
+import { ScreenshotDialog } from '../features/helpDesk/ScreenshotDialog'
+import { useDialogFocus } from '../components/ui/useDialogFocus'
 import { ApiError } from '../api/client'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { PageError, PageLoading } from '../components/ui/PageState'
@@ -35,6 +37,7 @@ const SINGLE_POWER_COPY: Record<TeacherPowerAction, { label: string; description
   SHUTDOWN: { label: '끄기', description: '이 PC를 끕니다. 학생이 작업 중인 내용은 저장되지 않을 수 있습니다.' },
 }
 type PowerTarget = { action: TeacherPowerAction; pc?: { macAddress: string; pcName?: string | null } }
+type TextTask = { kind: 'lock' } | { kind: 'notice' } | { kind: 'reply'; request: HelpRequest }
 const REOPEN = '바탕화면의 시험 감독 아이콘으로 다시 열어 주세요.'
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback
 const launchCode = () => new URLSearchParams(window.location.hash.slice(1)).get('code')
@@ -92,6 +95,9 @@ function TeacherDashboard({ token, onExpired }: { token: string; onExpired: () =
   const [pending, setPending] = useState<{ field: TeacherSwitch; enabled: boolean } | null>(null)
   const [confirmRelease, setConfirmRelease] = useState(false)
   const [powerAction, setPowerAction] = useState<PowerTarget | null>(null)
+  const [textTask, setTextTask] = useState<TextTask | null>(null)
+  const [viewing, setViewing] = useState<HelpRequest | null>(null)
+  const loadScreenshot = useCallback(() => teacherPanelApi.screenshot(token, viewing!.id), [token, viewing])
   const expired = state.error instanceof ApiError && state.error.status === 401
 
   useEffect(() => { if (expired) onExpired() }, [expired, onExpired])
@@ -115,6 +121,28 @@ function TeacherDashboard({ token, onExpired }: { token: string; onExpired: () =
       else showToast(queued ? `${POWER_COPY[action].done} (${queued}건)` : '대상 PC가 없습니다.')
     },
     onError: (error) => showToast(errorText(error, '전원 명령을 보내지 못했습니다.'), 'error'),
+  })
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey })
+  const screenLock = useMutation({
+    mutationFn: ({ locked, message }: { locked: boolean; message?: string }) => teacherPanelApi.screenLock(token, locked, message),
+    onSuccess: async (_, { locked }) => { setTextTask(null); await refresh(); showToast(locked ? '학생 PC 화면을 잠갔습니다. 30초 안에 반영됩니다.' : '화면 잠금을 풀었습니다. 30초 안에 반영됩니다.') },
+    onError: (error) => showToast(errorText(error, '화면 잠금을 바꾸지 못했습니다.'), 'error'),
+  })
+  const notice = useMutation({
+    mutationFn: (text: string | null) => text === null ? teacherPanelApi.clearNotice(token) : teacherPanelApi.notice(token, text),
+    onSuccess: async (_, text) => { setTextTask(null); await refresh(); showToast(text === null ? '공지를 내렸습니다. 이미 뜬 창은 학생이 닫을 때까지 남습니다.' : '공지를 보냈습니다. 30초 안에 학생 PC에 뜹니다.') },
+    onError: (error) => showToast(errorText(error, '공지를 보내지 못했습니다.'), 'error'),
+  })
+  const answer = useMutation({
+    mutationFn: ({ id, text, done }: { id: number; text: string; done: boolean }) => teacherPanelApi.reply(token, id, text, done),
+    onSuccess: async () => { setTextTask(null); await refresh(); showToast('답변을 저장했습니다. 학생 PC 문의센터에서 볼 수 있습니다.') },
+    onError: (error) => showToast(errorText(error, '답변을 저장하지 못했습니다.'), 'error'),
+  })
+  const finish = useMutation({
+    mutationFn: (id: number) => teacherPanelApi.setStatus(token, id, 'DONE'),
+    onSuccess: async () => { await refresh(); showToast('처리 완료로 바꿨습니다.') },
+    onError: (error) => showToast(errorText(error, '처리 상태를 바꾸지 못했습니다.'), 'error'),
   })
 
   const room = state.data
@@ -149,6 +177,19 @@ function TeacherDashboard({ token, onExpired }: { token: string; onExpired: () =
           <button className="button secondary compact" disabled={!locked || release.isPending} onClick={() => setConfirmRelease(true)}>전체 해제</button>
         </div>
         <div className="teacher-switch">
+          <strong>학생 화면 잠금</strong>
+          <span className={`status-badge ${room.screen?.locked ? 'offline' : 'online'}`}>{room.screen?.locked ? '잠김' : '풀림'}</span>
+          {room.screen?.locked
+            ? <button className="button secondary compact" disabled={screenLock.isPending} onClick={() => screenLock.mutate({ locked: false })}><Unlock size={13} />풀기</button>
+            : <button className="button secondary compact" disabled={screenLock.isPending} onClick={() => setTextTask({ kind: 'lock' })}><LockKeyhole size={13} />잠그기</button>}
+        </div>
+        <div className="teacher-switch">
+          <strong>공지</strong>
+          {room.screen?.noticeText ? <span className="status-badge online" title={room.screen.noticeText}>보내는 중</span> : <span className="status-badge offline">없음</span>}
+          <button className="button secondary compact" disabled={notice.isPending} onClick={() => setTextTask({ kind: 'notice' })}><Megaphone size={13} />공지 보내기</button>
+          {room.screen?.noticeText && <button className="button secondary compact" disabled={notice.isPending} onClick={() => notice.mutate(null)}>내리기</button>}
+        </div>
+        <div className="teacher-switch">
           <strong>학생 PC 전원</strong>
           <div className="teacher-power">
             <button className="button secondary compact" disabled={power.isPending} onClick={() => setPowerAction({ action: 'WOL' })}><Power size={13} />전체 켜기</button>
@@ -159,11 +200,16 @@ function TeacherDashboard({ token, onExpired }: { token: string; onExpired: () =
       </div>
       <div className="teacher-body">
         <TeacherScreens token={token} room={room} releasing={release.isPending} onRelease={(macAddress) => release.mutate(macAddress)} powering={power.isPending} onPower={(action, pc) => setPowerAction({ action, pc })} />
-        <TeacherRecords records={room.records} detecting={room.aiActivityEnabled} requests={room.requests || []} />
+        <TeacherRecords records={room.records} detecting={room.aiActivityEnabled} requests={room.requests || []} busy={finish.isPending}
+          onReply={(request) => setTextTask({ kind: 'reply', request })} onDone={(request) => finish.mutate(request.id)} onView={setViewing} />
       </div>
     </section>
     <ConfirmDialog open={confirmRelease} title="전체 잠금 해제" description={`잠긴 PC ${locked}대를 모두 해제합니다. AI 사이트 탭이나 프로그램이 남은 PC는 다시 잠길 수 있습니다.`} confirmLabel="해제하기" busy={release.isPending} onCancel={() => setConfirmRelease(false)} onConfirm={() => release.mutate(undefined)} />
     <ConfirmDialog open={Boolean(powerAction)} title={powerCopy?.title || ''} description={powerCopy?.description || ''} confirmLabel={powerCopy?.label || '확인'} danger={powerAction ? powerAction.action !== 'WOL' : false} busy={power.isPending} onCancel={() => setPowerAction(null)} onConfirm={() => powerAction && power.mutate(powerAction)} />
+    {textTask?.kind === 'lock' && <TextDialog title="학생 PC 화면 잠금" description="학생 PC 화면을 모두 가리고 키보드를 막습니다. 교수PC는 잠기지 않습니다. 풀기를 누를 때까지 유지됩니다." label="잠금 화면 안내 (비워 두면 기본 안내)" placeholder="예: 시험지를 받을 때까지 기다려 주세요." maxLength={200} optional confirmLabel="잠그기" busy={screenLock.isPending} onClose={() => setTextTask(null)} onSave={(text) => screenLock.mutate({ locked: true, message: text })} />}
+    {textTask?.kind === 'notice' && <TextDialog title="학생 PC 공지" description="학생 PC 화면 가운데에 공지 창을 한 번 띄웁니다. 10분 안에 켜진 PC에도 뜹니다." label="공지 내용" placeholder="예: 시험 시작 5분 전입니다. 휴대폰을 가방에 넣어 주세요." maxLength={500} confirmLabel="보내기" busy={notice.isPending} onClose={() => setTextTask(null)} onSave={(text) => notice.mutate(text)} />}
+    {textTask?.kind === 'reply' && <TextDialog title="문의 답변" description={`${textTask.request.pcName || textTask.request.macAddress} · ${textTask.request.categoryLabel} · ${textTask.request.message}`} label="답변" placeholder="학생 PC의 문의센터에 그대로 보입니다." initial={textTask.request.reply || ''} maxLength={1000} confirmLabel="답변 저장" doneOption busy={answer.isPending} onClose={() => setTextTask(null)} onSave={(text, done) => answer.mutate({ id: textTask.request.id, text, done })} />}
+    {viewing && <ScreenshotDialog title={`${room.name} · ${viewing.pcName || viewing.macAddress}`} load={loadScreenshot} onClose={() => setViewing(null)} />}
     <ConfirmDialog open={Boolean(pending)} title={dialog?.title || ''} description={dialog?.description || ''} confirmLabel={dialog?.confirmLabel || '확인'} danger={Boolean(pending?.enabled)} busy={toggle.isPending} onCancel={() => setPending(null)} onConfirm={() => pending && toggle.mutate(pending)} />
   </main>
 }
@@ -297,14 +343,55 @@ function TeacherScreens({ token, room, releasing, onRelease, powering, onPower }
   </div>
 }
 
-function TeacherRecords({ records, detecting, requests }: { records: TeacherRecord[]; detecting: boolean; requests: HelpRequest[] }) {
+function TextDialog({ title, description, label, placeholder, initial = '', maxLength, optional = false, doneOption = false, confirmLabel, busy, onClose, onSave }: {
+  title: string
+  description: string
+  label: string
+  placeholder: string
+  initial?: string
+  maxLength: number
+  optional?: boolean
+  doneOption?: boolean
+  confirmLabel: string
+  busy: boolean
+  onClose: () => void
+  onSave: (text: string, done: boolean) => void
+}) {
+  const [text, setText] = useState(initial)
+  const [done, setDone] = useState(true)
+  const dialogRef = useDialogFocus<HTMLFormElement>(onClose, busy)
+  const ready = optional || Boolean(text.trim())
+  return <div className="modal-backdrop" role="presentation"><form ref={dialogRef} className="form-dialog" role="dialog" aria-modal="true" aria-labelledby="teacher-text-title" tabIndex={-1} onSubmit={(event) => { event.preventDefault(); if (ready && !busy) onSave(text.trim(), done) }}>
+    <button type="button" className="icon-button modal-close" onClick={onClose} disabled={busy} aria-label="닫기"><X size={18} /></button>
+    <h2 id="teacher-text-title">{title}</h2><p>{description}</p>
+    <label className="field-label">{label}<textarea value={text} onChange={(event) => setText(event.target.value)} maxLength={maxLength} rows={4} autoFocus placeholder={placeholder} /></label>
+    {doneOption && <label className="help-check"><input type="checkbox" checked={done} onChange={(event) => setDone(event.target.checked)} />답변하면서 처리 완료로 표시</label>}
+    <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>취소</button><button className="button primary" disabled={!ready || busy}>{busy ? '저장 중' : confirmLabel}</button></div>
+  </form></div>
+}
+
+function TeacherRecords({ records, detecting, requests, busy, onReply, onDone, onView }: {
+  records: TeacherRecord[]
+  detecting: boolean
+  requests: HelpRequest[]
+  busy: boolean
+  onReply: (request: HelpRequest) => void
+  onDone: (request: HelpRequest) => void
+  onView: (request: HelpRequest) => void
+}) {
   return <aside className="teacher-records" aria-label="검색·감지 기록">
     {requests.length > 0 && <section className="teacher-requests" aria-label="문의·고장 접수">
       <header><h2>문의·고장 접수 {requests.length}건</h2><p>학생 신고와 자동 감지 중 아직 처리 전인 것</p></header>
       <ol>{requests.map((request) => <li key={request.id}>
         <div><strong>{request.pcName || request.macAddress}</strong><time>{request.createdAt.slice(11, 16)}</time></div>
+        {(request.studentNo || request.studentName) && <span className="help-student">{[request.studentNo, request.studentName].filter(Boolean).join(' ')}</span>}
         <p>{request.source === 'AUTO' ? '자동 감지' : request.categoryLabel} · {request.message}</p>
         {request.reply && <p className="help-reply">답변 · {request.reply}</p>}
+        <div className="teacher-request-actions">
+          {request.hasScreenshot && <button type="button" className="help-shot-button" onClick={() => onView(request)}><ImageIcon size={12} />화면 보기</button>}
+          {request.source === 'STUDENT' && <button type="button" className="button secondary compact" disabled={busy} onClick={() => onReply(request)}><MessageSquareReply size={13} />{request.reply ? '답변 수정' : '답변'}</button>}
+          <button type="button" className="button secondary compact" disabled={busy} onClick={() => onDone(request)}><Check size={13} />처리 완료</button>
+        </div>
       </li>)}</ol>
     </section>}
     <header><h2>검색·감지 기록</h2><p>{detecting ? '오늘 기록, 최근 100건' : 'AI 사용 감지를 켜야 새 기록이 쌓입니다.'}</p></header>

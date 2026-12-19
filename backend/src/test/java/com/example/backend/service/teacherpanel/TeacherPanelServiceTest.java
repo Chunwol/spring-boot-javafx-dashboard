@@ -1,7 +1,9 @@
 package com.example.backend.service.teacherpanel;
 
 import com.example.backend.common.exception.ApplicationException;
+import com.example.backend.model.teacherpanel.TeacherPanelSession;
 import com.example.backend.model.teacherpanel.TeacherPanelSettings;
+import com.example.backend.repository.teacherpanel.TeacherPanelSessionRepository;
 import com.example.backend.repository.teacherpanel.TeacherPanelSettingsRepository;
 import com.example.backend.service.audit.AuditService;
 import com.example.backend.service.classroom.TeacherDeviceLookupService;
@@ -14,11 +16,15 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -27,26 +33,32 @@ class TeacherPanelServiceTest {
 
     private Instant now = Instant.parse("2026-12-04T00:00:00Z");
     private TeacherPanelService service;
+    private TeacherPanelSettingsRepository repository;
+    private TeacherDeviceLookupService lookup;
+    private PasswordEncoder encoder;
+    private Clock clock;
+    private final Map<String, TeacherPanelSession> storedSessions = new HashMap<>();
+    private TeacherPanelSessionRepository sessionRepository;
     private int passwordChecks;
     private Runnable duringPasswordCheck = () -> {
     };
 
     @BeforeEach
     void setUp() {
-        TeacherPanelSettingsRepository repository = mock(TeacherPanelSettingsRepository.class);
+        repository = mock(TeacherPanelSettingsRepository.class);
         TeacherPanelSettings[] stored = new TeacherPanelSettings[1];
         when(repository.findById(TeacherPanelSettings.SINGLETON_ID)).thenAnswer(call -> Optional.ofNullable(stored[0]));
         when(repository.save(any())).thenAnswer(call -> stored[0] = call.getArgument(0));
-        TeacherDeviceLookupService lookup = mock(TeacherDeviceLookupService.class);
+        lookup = mock(TeacherDeviceLookupService.class);
         when(lookup.findMatch(null, TEACHER))
                 .thenReturn(new TeacherDeviceLookupService.TeacherDeviceMatch(1L, 33L));
-        Clock clock = new Clock() {
+        clock = new Clock() {
             @Override public ZoneId getZone() { return ZoneOffset.UTC; }
             @Override public Clock withZone(ZoneId zone) { return this; }
             @Override public Instant instant() { return now; }
         };
         BCryptPasswordEncoder bcrypt = new BCryptPasswordEncoder(4);
-        PasswordEncoder encoder = new PasswordEncoder() {
+        encoder = new PasswordEncoder() {
             @Override public String encode(CharSequence raw) { return bcrypt.encode(raw); }
             @Override public boolean matches(CharSequence raw, String encoded) {
                 passwordChecks++;
@@ -54,8 +66,37 @@ class TeacherPanelServiceTest {
                 return bcrypt.matches(raw, encoded);
             }
         };
-        service = new TeacherPanelService(repository, lookup, encoder,
-                mock(AuditService.class), clock);
+        sessionRepository = mock(TeacherPanelSessionRepository.class);
+        when(sessionRepository.save(any())).thenAnswer(call -> {
+            TeacherPanelSession row = call.getArgument(0);
+            storedSessions.put(row.getTokenHash(), row);
+            return row;
+        });
+        when(sessionRepository.findById(anyString()))
+                .thenAnswer(call -> Optional.ofNullable(storedSessions.get(call.<String>getArgument(0))));
+        doAnswer(call -> {
+            storedSessions.clear();
+            return null;
+        }).when(sessionRepository).deleteAll();
+        service = newService();
+    }
+
+    private TeacherPanelService newService() {
+        return new TeacherPanelService(repository, sessionRepository, lookup, encoder, mock(AuditService.class), clock);
+    }
+
+    @Test
+    void sessionKeepsWorkingAfterTheServerRestartsAndStoresOnlyAHash() {
+        service.setPassword("secret1", "admin", "ip");
+        var session = service.login(service.createLaunchCode(TEACHER), "secret1");
+        assertThat(storedSessions).hasSize(1).doesNotContainKey(session.token());
+
+        TeacherPanelService restarted = newService();
+
+        assertThat(restarted.authenticate(session.token())).isEqualTo(33L);
+        assertThatThrownBy(() -> restarted.authenticate("not-a-session")).isInstanceOf(ApplicationException.class);
+        now = now.plus(TeacherPanelService.SESSION_TTL).plusSeconds(1);
+        assertThatThrownBy(() -> newService().authenticate(session.token())).isInstanceOf(ApplicationException.class);
     }
 
     @Test

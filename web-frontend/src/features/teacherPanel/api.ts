@@ -1,6 +1,6 @@
-import { apiRequest, getApiBaseUrl } from '../../api/client'
+import { apiBlob, apiRequest, getApiBaseUrl } from '../../api/client'
 import type { PcExamStatus, ClassroomExamUpdate } from '../exam/api'
-import type { HelpRequest } from '../helpDesk/api'
+import type { HelpRequest, HelpRequestStatus } from '../helpDesk/api'
 import type { RemoteControlSession, RemoteControlTicket } from '../remoteControl/api'
 
 export interface TeacherPanelState {
@@ -12,6 +12,15 @@ export interface TeacherPanelState {
   pcs: PcExamStatus[]
   records: TeacherRecord[]
   requests?: HelpRequest[]
+  screen?: ClassroomScreen
+}
+
+export interface ClassroomScreen {
+  locked: boolean
+  lockMessage?: string | null
+  noticeId?: number | null
+  noticeText?: string | null
+  noticeExpiresAt?: string | null
 }
 
 export interface TeacherRecord {
@@ -41,6 +50,12 @@ export const teacherPanelApi = {
     '/teacher-panel/login', { method: 'POST', body: JSON.stringify({ code, password }) }),
   state: (token: string) => request<TeacherPanelState>(token, '/state'),
   update: (token: string, input: ClassroomExamUpdate) => request<TeacherPanelState>(token, '/classroom', 'PUT', input),
+  screenLock: (token: string, locked: boolean, message?: string) => request<TeacherPanelState>(token, '/screen-lock', 'PUT', { locked, message }),
+  notice: (token: string, text: string) => request<TeacherPanelState>(token, '/notice', 'POST', { text }),
+  clearNotice: (token: string) => request<TeacherPanelState>(token, '/notice', 'DELETE'),
+  reply: (token: string, id: number, reply: string, done: boolean) => request<HelpRequest>(token, `/requests/${id}/reply`, 'PUT', { reply, done }),
+  setStatus: (token: string, id: number, status: HelpRequestStatus) => request<HelpRequest>(token, `/requests/${id}/status`, 'PUT', { status }),
+  screenshot: (token: string, id: number) => apiBlob(`/teacher-panel/requests/${id}/screenshot`, { headers: { [TOKEN_HEADER]: token } }),
   release: (token: string, macAddress?: string) => request<{ released: number }>(
     token, `/release${macAddress ? `?macAddress=${encodeURIComponent(macAddress)}` : ''}`, 'POST'),
 }

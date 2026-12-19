@@ -78,4 +78,11 @@ public class HelpRequest {
 
     @Column(name = "replied_at")
     private LocalDateTime repliedAt;
+
+    /** 학생이 적은 학번. 정해진 기간이 지나면 지운다. */
+    @Column(name = "student_no", length = 20)
+    private String studentNo;
+
+    @Column(name = "student_name", length = 30)
+    private String studentName;
 }

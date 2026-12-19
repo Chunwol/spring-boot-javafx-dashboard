@@ -95,6 +95,7 @@ class HeartbeatServiceTest {
     @Mock ObjectMapper objectMapper;
     @Mock ExamPolicyService examPolicyService;
     @Mock com.example.backend.service.teacherpanel.TeacherPanelService teacherPanelService;
+    @Mock com.example.backend.service.classroom.ClassroomScreenService classroomScreenService;
 
     @InjectMocks HeartbeatService heartbeatService;
 

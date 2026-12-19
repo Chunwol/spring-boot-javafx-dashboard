@@ -55,4 +55,23 @@ public class ClassroomGroup {
     /** 시험용 USB 외장 저장장치(USB 메모리·외장하드·휴대폰 MTP) 차단. 교사 PC 제외. */
     @Column(name = "usb_block_enabled", nullable = false)
     private boolean usbBlockEnabled;
+
+    /** 교수PC 감독창에서 건 학생 PC 화면 잠금. 교사 PC 제외. */
+    @Column(name = "screen_locked", nullable = false)
+    private boolean screenLocked;
+
+    /** 잠금 화면에 보일 안내 문구. 비어 있으면 기본 문구를 쓴다. */
+    @Column(name = "screen_lock_message", length = 200)
+    private String screenLockMessage;
+
+    /** 마지막 공지 번호. 학생 PC는 같은 번호의 공지를 한 번만 띄운다. */
+    @Column(name = "notice_id")
+    private Long noticeId;
+
+    @Column(name = "notice_text", length = 500)
+    private String noticeText;
+
+    /** 이 시각이 지나면 새로 켜진 PC에는 공지를 보내지 않는다. */
+    @Column(name = "notice_expires_at")
+    private java.time.LocalDateTime noticeExpiresAt;
 }

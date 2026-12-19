@@ -179,12 +179,29 @@ class ApiSmokeIntegrationTest {
                 baseUrl() + "/help-desk/launch", jsonEntity(Map.of(), agentToken), String.class).getBody()).get("code"));
         Assertions.assertEquals("SMOKE-HELP", parseMap(restTemplate.postForEntity(baseUrl() + "/help-desk/session",
                 new HttpEntity<>(Map.of("code", code), jsonHeaders()), String.class).getBody()).get("pcName"));
+        byte[] jpeg = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1 };
+        HttpHeaders imageHeaders = new HttpHeaders();
+        imageHeaders.setContentType(MediaType.IMAGE_JPEG);
+        imageHeaders.set("X-Agent-Token", agentToken);
+        imageHeaders.set("X-Help-Desk-Code", code);
+        Assertions.assertEquals(204, restTemplate.postForEntity(baseUrl() + "/help-desk/screenshot",
+                new HttpEntity<>(jpeg, imageHeaders), String.class).getStatusCode().value());
+        ResponseEntity<byte[]> preview = restTemplate.postForEntity(baseUrl() + "/help-desk/preview",
+                new HttpEntity<>(Map.of("code", code), jsonHeaders()), byte[].class);
+        Assertions.assertArrayEquals(jpeg, preview.getBody());
+        Map<String, Object> student = Map.of("code", code, "studentNo", "20231234", "studentName", "Smoke Kim");
+        Map<String, Object> report = new java.util.HashMap<>(student);
+        report.putAll(Map.of("category", "BROKEN", "message", "smoke monitor off", "includeScreenshot", true));
         ResponseEntity<String> submitted = restTemplate.postForEntity(baseUrl() + "/help-desk/submit",
-                new HttpEntity<>(Map.of("code", code, "category", "BROKEN", "message", "smoke monitor off"), jsonHeaders()),
-                String.class);
+                new HttpEntity<>(report, jsonHeaders()), String.class);
         Assertions.assertEquals(200, submitted.getStatusCode().value());
+        Assertions.assertEquals(Boolean.TRUE, parseMap(submitted.getBody()).get("screenshot"));
+        assertStatus(400, () -> restTemplate.postForEntity(baseUrl() + "/help-desk/submit",
+                new HttpEntity<>(Map.of("code", code, "category", "BROKEN", "message", "no student"), jsonHeaders()),
+                String.class));
         assertStatus(403, () -> restTemplate.postForEntity(baseUrl() + "/help-desk/submit",
-                new HttpEntity<>(Map.of("code", "not-a-code", "category", "BROKEN", "message", "again"), jsonHeaders()), String.class));
+                new HttpEntity<>(Map.of("code", "not-a-code", "studentNo", "20231234", "studentName", "Smoke Kim",
+                        "category", "BROKEN", "message", "again"), jsonHeaders()), String.class));
         assertStatus(401, () -> restTemplate.postForEntity(baseUrl() + "/help-desk/launch",
                 new HttpEntity<>(Map.of(), jsonHeaders()), String.class));
 
@@ -199,6 +216,7 @@ class ApiSmokeIntegrationTest {
                 jsonBearerEntity(Map.of(), adminToken), String.class).getBody();
         Assertions.assertTrue(list.contains("smoke monitor off"));
         Assertions.assertTrue(list.contains("smoke stop code"));
+        Assertions.assertTrue(list.contains("\"studentNo\":\"20231234\""));
         assertStatus(401, () -> restTemplate.getForEntity(baseUrl() + "/help-desk/requests", String.class));
 
         java.util.List<Map<String, Object>> rows = objectMapper.readValue(list, new TypeReference<>() {
@@ -211,10 +229,17 @@ class ApiSmokeIntegrationTest {
 
         Number studentId = (Number) rows.stream().filter(row -> "STUDENT".equals(row.get("source"))
                 && "SMOKE-HELP".equals(row.get("pcName"))).map(row -> row.get("id")).findFirst().orElseThrow();
+        HttpHeaders adminHeaders = new HttpHeaders();
+        adminHeaders.setBearerAuth(adminToken);
+        Assertions.assertArrayEquals(jpeg, restTemplate.exchange(baseUrl() + "/help-desk/requests/" + studentId
+                + "/screenshot", HttpMethod.GET, new HttpEntity<>(adminHeaders), byte[].class).getBody());
         restTemplate.exchange(baseUrl() + "/help-desk/requests/" + studentId + "/reply", HttpMethod.PUT,
                 jsonBearerEntity(Map.of("reply", "smoke reply", "done", false), adminToken), String.class);
         Assertions.assertTrue(restTemplate.postForEntity(baseUrl() + "/help-desk/mine",
-                new HttpEntity<>(Map.of("code", code), jsonHeaders()), String.class).getBody().contains("smoke reply"));
+                new HttpEntity<>(student, jsonHeaders()), String.class).getBody().contains("smoke reply"));
+        Assertions.assertFalse(restTemplate.postForEntity(baseUrl() + "/help-desk/mine",
+                new HttpEntity<>(Map.of("code", code, "studentNo", "20239999", "studentName", "Smoke Lee"),
+                        jsonHeaders()), String.class).getBody().contains("smoke reply"));
     }
 
     private static HttpHeaders jsonHeaders() {
@@ -253,6 +278,8 @@ class ApiSmokeIntegrationTest {
         };
 
         Assertions.assertEquals(Boolean.FALSE, reset.get());
+        Assertions.assertTrue(restTemplate.postForEntity(baseUrl() + "/heartbeat", jsonEntity(heartbeat, agentToken),
+                String.class).getBody().contains("\"classroomScreen\":{\"locked\":false"));
         ResponseEntity<String> toggled = restTemplate.exchange(baseUrl() + "/exam/classrooms/" + group.getId(),
                 HttpMethod.PUT, jsonBearerEntity(Map.of("teacherResetEnabled", true), adminToken), String.class);
         Assertions.assertEquals(200, toggled.getStatusCode().value());

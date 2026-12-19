@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, BellOff, Check, MessageSquareReply, RefreshCw, RotateCcw, Search, Sparkles, X } from 'lucide-react'
+import { Bell, BellOff, Check, Image as ImageIcon, MessageSquareReply, MonitorX, RefreshCw, RotateCcw, Search, Sparkles, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { EmptyState, PageError, PageLoading } from '../components/ui/PageState'
 import { useToast } from '../components/ui/ToastProvider'
 import { useDialogFocus } from '../components/ui/useDialogFocus'
+import { brokenPcApi } from '../features/broken/api'
 import { helpDeskApi, type HelpRequest, type HelpRequestStatus } from '../features/helpDesk/api'
+import { ScreenshotDialog } from '../features/helpDesk/ScreenshotDialog'
 import { HELP_DESK_POLL_MS, useHelpDeskAlerts } from '../features/helpDesk/alerts'
 
 type StatusFilter = HelpRequestStatus | 'all'
@@ -18,6 +20,9 @@ function formatDate(value?: string | null) {
 }
 
 const roomOf = (item: HelpRequest) => item.groupName || NO_ROOM
+const placeOf = (item: HelpRequest) => `${roomOf(item)} · ${item.pcName || item.macAddress}`
+/** 고장 PC 목록에 남길 메모. 학번·이름은 넣지 않는다. */
+const brokenNote = (item: HelpRequest) => `${item.categoryLabel}: ${item.message}`.slice(0, 200)
 
 /** 학생 문의센터 신고와 에이전트가 감지한 고장을 강의실별로 보고 답변·처리한다. */
 export function HelpDeskPage() {
@@ -31,6 +36,8 @@ export function HelpDeskPage() {
   const [room, setRoom] = useState(ALL_ROOMS)
   const [search, setSearch] = useState('')
   const [replying, setReplying] = useState<HelpRequest | null>(null)
+  const [viewing, setViewing] = useState<HelpRequest | null>(null)
+  const loadScreenshot = useCallback(() => helpDeskApi.screenshot(viewing!.id), [viewing])
   const query = useQuery({
     queryKey: ['help-desk', status],
     queryFn: () => helpDeskApi.list(status === 'all' ? undefined : status),
@@ -57,6 +64,16 @@ export function HelpDeskPage() {
     onError: (error) => showToast(error instanceof Error ? error.message : '답변을 저장하지 못했습니다.', 'error'),
   })
 
+  const markBroken = useMutation({
+    mutationFn: (item: HelpRequest) => brokenPcApi.create({ macAddress: item.macAddress, note: brokenNote(item) }),
+    onSuccess: async (_, item) => {
+      alerts.acknowledge([item.id])
+      await queryClient.invalidateQueries({ queryKey: ['broken-pcs'] })
+      showToast(`${item.pcName || item.macAddress}을 고장 PC 목록에 올렸습니다.`)
+    },
+    onError: (error) => showToast(error instanceof Error ? error.message : '고장 PC로 등록하지 못했습니다.', 'error'),
+  })
+
   const bySource = useMemo(() => (query.data || []).filter((item) => source === 'all' || item.source === source), [query.data, source])
   const rooms = useMemo(() => {
     const counts = new Map<string, number>()
@@ -68,7 +85,7 @@ export function HelpDeskPage() {
     return bySource.filter((item) => {
       if (room !== ALL_ROOMS && roomOf(item) !== room) return false
       if (!needle) return true
-      return [item.pcName, item.groupName, item.message, item.categoryLabel, item.ipAddress, item.reply]
+      return [item.pcName, item.groupName, item.message, item.categoryLabel, item.ipAddress, item.reply, item.studentNo, item.studentName]
         .some((value) => value?.toLocaleLowerCase('ko-KR').includes(needle))
     })
   }, [bySource, room, search])
@@ -96,21 +113,23 @@ export function HelpDeskPage() {
     </nav>
 
     <div className="section-toolbar"><div><h2>{room === ALL_ROOMS ? '전체 강의실' : room}</h2><p>{rows.length}건 표시</p></div><div className="toolbar-actions">
-      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="PC, 내용, 답변 검색" /></label>
+      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="PC, 학번, 이름, 내용 검색" /></label>
       <select value={status} onChange={(event) => setStatus(event.target.value as StatusFilter)} aria-label="처리 상태 필터"><option value="OPEN">처리 전</option><option value="DONE">처리 완료</option><option value="all">전체</option></select>
       <select value={source} onChange={(event) => setSource(event.target.value as SourceFilter)} aria-label="구분 필터"><option value="all">전체 구분</option><option value="STUDENT">학생 신고</option><option value="AUTO">자동 감지</option></select>
     </div></div>
     {!rows.length ? <EmptyState message={status === 'OPEN' ? '처리할 접수가 없습니다.' : '접수 내역이 없습니다.'} /> : <div className="table-scroll"><table className="data-table">
-      <thead><tr><th>접수 시각</th>{room === ALL_ROOMS && <th>강의실</th>}<th>PC 이름</th><th>구분</th><th>내용 · 답변</th><th>상태</th>{canHandle && <th aria-label="처리" />}</tr></thead>
-      <tbody>{rows.map((item) => <Row key={item.id} item={item} showRoom={room === ALL_ROOMS} fresh={alerts.fresh.has(item.id)} blink={alerts.blink} canHandle={canHandle} busy={update.isPending}
-        onSeen={() => alerts.acknowledge([item.id])} onReply={() => setReplying(item)} onChange={(next) => update.mutate({ id: item.id, next })} />)}</tbody>
+      <thead><tr><th>접수 시각</th>{room === ALL_ROOMS && <th>강의실</th>}<th>PC · 학생</th><th>구분</th><th>내용 · 답변</th><th>상태</th>{canHandle && <th aria-label="처리" />}</tr></thead>
+      <tbody>{rows.map((item) => <Row key={item.id} item={item} showRoom={room === ALL_ROOMS} fresh={alerts.fresh.has(item.id)} blink={alerts.blink} canHandle={canHandle} busy={update.isPending || markBroken.isPending}
+        onSeen={() => alerts.acknowledge([item.id])} onReply={() => setReplying(item)} onView={() => setViewing(item)}
+        onMarkBroken={() => markBroken.mutate(item)} onChange={(next) => update.mutate({ id: item.id, next })} />)}</tbody>
     </table></div>}
+    {viewing && <ScreenshotDialog title={placeOf(viewing)} load={loadScreenshot} onClose={() => setViewing(null)} />}
     <ReplyDialog key={replying?.id || 'none'} item={replying} busy={reply.isPending} onClose={() => setReplying(null)}
       onSave={(text, done) => replying && reply.mutate({ id: replying.id, text, done })} />
   </section>
 }
 
-function Row({ item, showRoom, fresh, blink, canHandle, busy, onSeen, onReply, onChange }: {
+function Row({ item, showRoom, fresh, blink, canHandle, busy, onSeen, onReply, onView, onMarkBroken, onChange }: {
   item: HelpRequest
   showRoom: boolean
   fresh: boolean
@@ -119,18 +138,23 @@ function Row({ item, showRoom, fresh, blink, canHandle, busy, onSeen, onReply, o
   busy: boolean
   onSeen: () => void
   onReply: () => void
+  onView: () => void
+  onMarkBroken: () => void
   onChange: (next: HelpRequestStatus) => void
 }) {
   const done = item.status === 'DONE'
   return <tr className={fresh ? `help-row-fresh${blink ? ' blink' : ''}` : undefined} onClick={fresh ? onSeen : undefined}>
     <td>{formatDate(item.createdAt)}{fresh && <span className="help-new">새 접수</span>}</td>
     {showRoom && <td>{roomOf(item)}</td>}
-    <td><strong>{item.pcName || item.macAddress}</strong></td>
+    <td><strong>{item.pcName || item.macAddress}</strong>
+      {(item.studentNo || item.studentName) && <span className="help-student">{[item.studentNo, item.studentName].filter(Boolean).join(' ')}</span>}
+      {item.hasScreenshot && <button type="button" className="help-shot-button" onClick={(event) => { event.stopPropagation(); onView() }}><ImageIcon size={12} />화면 보기</button>}</td>
     <td><span className={`help-source ${item.source === 'AUTO' ? 'auto' : 'student'}`}>{item.source === 'AUTO' ? '자동 감지' : '학생 신고'}</span> {item.categoryLabel}</td>
     <td className="help-message-cell">{item.message}{item.reply && <p className="help-reply"><b>답변</b> {item.reply}<small>{item.repliedBy || ''} · {formatDate(item.repliedAt)}</small></p>}</td>
     <td>{done ? <span className="status-badge online" title={`${item.resolvedBy || ''} ${formatDate(item.resolvedAt)}`}>처리 완료</span> : <span className="status-badge warning">처리 전</span>}</td>
     {canHandle && <td><div className="row-actions">
       {item.source === 'STUDENT' && <button className="button secondary compact" disabled={busy} onClick={onReply}><MessageSquareReply size={14} />{item.reply ? '답변 수정' : '답변'}</button>}
+      {(item.source === 'AUTO' || item.category === 'BROKEN') && !done && <button className="button secondary compact" disabled={busy} onClick={onMarkBroken} title="고장 PC 목록에 올립니다"><MonitorX size={14} />고장 PC로 등록</button>}
       {done
         ? <button className="button secondary compact" disabled={busy} onClick={() => onChange('OPEN')}><RotateCcw size={14} />다시 열기</button>
         : <button className="button primary compact" disabled={busy} onClick={() => onChange('DONE')}><Check size={14} />처리 완료</button>}
@@ -145,7 +169,7 @@ function ReplyDialog({ item, busy, onClose, onSave }: { item: HelpRequest | null
   if (!item) return null
   return <div className="modal-backdrop" role="presentation"><form ref={dialogRef} className="form-dialog" role="dialog" aria-modal="true" aria-labelledby="help-reply-title" tabIndex={-1} onSubmit={(event) => { event.preventDefault(); if (text.trim()) onSave(text.trim(), done && item.status !== 'DONE') }}>
     <button type="button" className="icon-button modal-close" onClick={onClose} disabled={busy} aria-label="닫기"><X size={18} /></button>
-    <span className="confirm-icon"><MessageSquareReply size={21} /></span><h2 id="help-reply-title">문의 답변</h2><p>{roomOf(item)} · {item.pcName || item.macAddress} · {item.categoryLabel}</p>
+    <span className="confirm-icon"><MessageSquareReply size={21} /></span><h2 id="help-reply-title">문의 답변</h2><p>{placeOf(item)} · {item.categoryLabel}{item.studentName ? ` · ${item.studentName}` : ''}</p>
     <blockquote className="help-quote">{item.message}</blockquote>
     <label className="field-label">답변<textarea value={text} onChange={(event) => setText(event.target.value)} maxLength={1000} rows={4} autoFocus placeholder="학생 PC의 문의센터에 그대로 보입니다." /></label>
     {item.status !== 'DONE' && <label className="help-check"><input type="checkbox" checked={done} onChange={(event) => setDone(event.target.checked)} />답변하면서 처리 완료로 표시</label>}

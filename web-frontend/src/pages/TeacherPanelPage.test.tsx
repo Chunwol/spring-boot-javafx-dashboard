@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { TeacherPanelPage } from './TeacherPanelPage'
 
-const mocks = vi.hoisted(() => ({ login: vi.fn(), state: vi.fn(), update: vi.fn(), release: vi.fn(), power: vi.fn(), allowControl: vi.fn(), showToast: vi.fn() }))
+const mocks = vi.hoisted(() => ({ login: vi.fn(), state: vi.fn(), update: vi.fn(), release: vi.fn(), power: vi.fn(), allowControl: vi.fn(), screenLock: vi.fn(), notice: vi.fn(), clearNotice: vi.fn(), reply: vi.fn(), setStatus: vi.fn(), screenshot: vi.fn(), showToast: vi.fn() }))
 
 vi.mock('../components/ui/ToastProvider', () => ({ useToast: () => ({ showToast: mocks.showToast }) }))
 vi.mock('../features/teacherPanel/api', () => ({
-  teacherPanelApi: { login: mocks.login, state: mocks.state, update: mocks.update, release: mocks.release, power: mocks.power, allowControl: mocks.allowControl },
+  teacherPanelApi: { login: mocks.login, state: mocks.state, update: mocks.update, release: mocks.release, power: mocks.power, allowControl: mocks.allowControl, screenLock: mocks.screenLock, notice: mocks.notice, clearNotice: mocks.clearNotice, reply: mocks.reply, setStatus: mocks.setStatus, screenshot: mocks.screenshot },
   teacherScreenSessions: () => ({}),
   closeTeacherScreensOnPageExit: vi.fn(),
 }))
@@ -68,6 +68,38 @@ describe('TeacherPanelPage', () => {
     mocks.release.mockReset().mockResolvedValue({ released: 1 })
     mocks.power.mockReset().mockResolvedValue({ queued: 2 })
     mocks.allowControl.mockReset().mockResolvedValue(undefined)
+    for (const mock of [mocks.screenLock, mocks.notice, mocks.clearNotice, mocks.reply, mocks.setStatus]) mock.mockReset().mockResolvedValue(room)
+  })
+
+  it('locks student screens, sends a notice and answers a report from the panel', async () => {
+    mocks.state.mockResolvedValue({ ...room, requests: [
+      { id: 7, macAddress: 'AA', pcName: '315-01', groupName: '315호', source: 'STUDENT', category: 'BROKEN', categoryLabel: '고장 신고', message: '키보드가 안 돼요', status: 'OPEN', createdAt: '2026-12-04T10:11:12', studentNo: '20231234', studentName: '홍길동' },
+    ] })
+    const user = userEvent.setup()
+    renderPage()
+    await user.type(screen.getByLabelText('비밀번호'), 'panel-test-pw')
+    await user.click(screen.getByRole('button', { name: '열기' }))
+
+    await user.click(await screen.findByRole('button', { name: '잠그기' }))
+    let dialog = screen.getByRole('dialog', { name: '학생 PC 화면 잠금' })
+    await user.type(within(dialog).getByRole('textbox'), '시험지를 기다려 주세요')
+    await user.click(within(dialog).getByRole('button', { name: '잠그기' }))
+    expect(mocks.screenLock).toHaveBeenCalledWith('t', true, '시험지를 기다려 주세요')
+
+    await user.click(screen.getByRole('button', { name: '공지 보내기' }))
+    dialog = screen.getByRole('dialog', { name: '학생 PC 공지' })
+    expect(within(dialog).getByRole('button', { name: '보내기' })).toBeDisabled()
+    await user.type(within(dialog).getByRole('textbox'), '휴대폰을 가방에 넣어 주세요')
+    await user.click(within(dialog).getByRole('button', { name: '보내기' }))
+    expect(mocks.notice).toHaveBeenCalledWith('t', '휴대폰을 가방에 넣어 주세요')
+
+    const reports = screen.getByRole('region', { name: '문의·고장 접수' })
+    expect(within(reports).getByText('20231234 홍길동')).toBeInTheDocument()
+    await user.click(within(reports).getByRole('button', { name: '답변' }))
+    dialog = screen.getByRole('dialog', { name: '문의 답변' })
+    await user.type(within(dialog).getByRole('textbox'), '새 키보드로 바꿀게요')
+    await user.click(within(dialog).getByRole('button', { name: '답변 저장' }))
+    expect(mocks.reply).toHaveBeenCalledWith('t', 7, '새 키보드로 바꿀게요', true)
   })
 
   it('asks before sending a classroom-wide power command', async () => {

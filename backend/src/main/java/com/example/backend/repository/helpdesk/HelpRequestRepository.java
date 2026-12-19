@@ -3,6 +3,7 @@ package com.example.backend.repository.helpdesk;
 import com.example.backend.model.helpdesk.HelpRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -18,6 +19,15 @@ public interface HelpRequestRepository extends JpaRepository<HelpRequest, Long> 
     List<HelpRequest> findTop20ByMacAddressAndSourceAndCreatedAtAfterOrderByCreatedAtDesc(String macAddress,
                                                                                        String source,
                                                                                        LocalDateTime after);
+
+    List<HelpRequest> findTop20ByStudentNoAndStudentNameAndSourceAndCreatedAtAfterOrderByCreatedAtDesc(
+            String studentNo, String studentName, String source, LocalDateTime after);
+
+    /** 보관 기간이 지난 접수에서 학번과 이름만 지운다. 접수 내용은 통계용으로 남긴다. */
+    @Modifying
+    @Query("UPDATE HelpRequest r SET r.studentNo = NULL, r.studentName = NULL"
+            + " WHERE r.createdAt < :cutoff AND (r.studentNo IS NOT NULL OR r.studentName IS NOT NULL)")
+    int clearStudentInfoBefore(@Param("cutoff") LocalDateTime cutoff);
 
     long countByMacAddressAndSourceAndCreatedAtAfter(String macAddress, String source, LocalDateTime after);
 

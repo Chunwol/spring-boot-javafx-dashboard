@@ -74,6 +74,8 @@ public class SecurityConfig {
                     "/api/v1/help-desk/session",                     // 문의센터: 임시 코드로 자체 검증
                     "/api/v1/help-desk/submit",                      // 문의센터: 임시 코드로 자체 검증
                     "/api/v1/help-desk/mine",                        // 문의센터 답변 확인: 코드로 자체 검증
+                    "/api/v1/help-desk/preview",                     // 문의센터 화면 미리 보기: 코드로 자체 검증
+                    "/api/v1/help-desk/screenshot",                  // 문의센터 화면 첨부: 에이전트 토큰은 인터셉터에서 확인
                     "/help",
                     "/api/v1/heartbeat/**",                           // 하트비트 하위 경로
                     "/api/v1/scripts/*/download",                     // 스크립트 다운로드: 에이전트 토큰으로 접근

@@ -13,6 +13,7 @@ import com.example.backend.repository.pc.PcMasterRepository;
 import com.example.backend.repository.traffic.TrafficLogsRepository;
 import com.example.backend.service.exam.ExamPolicyService;
 import com.example.backend.service.teacherpanel.TeacherPanelService;
+import com.example.backend.service.classroom.ClassroomScreenService;
 import com.example.backend.service.audit.AuditService;
 import com.example.backend.service.classroom.ClassroomResolutionService;
 import com.example.backend.service.classroom.ClassroomResolutionService.PcRole;
@@ -86,6 +87,7 @@ public class HeartbeatService {
     private final AiActivityEventRepository aiActivityEventRepository;
     private final ExamPolicyService examPolicyService;
     private final TeacherPanelService teacherPanelService;
+    private final ClassroomScreenService classroomScreenService;
 
     @Value("${app.heartbeat.persist-interval-seconds:30}")
     private int heartbeatPersistIntervalSeconds;
@@ -345,6 +347,8 @@ public class HeartbeatService {
         response.put("teacherPanel", teacherPanelService.available(mac));
         // 강의실에 속한 학생 PC에만 바탕화면 문의센터 아이콘을 만든다.
         response.put("helpDesk", policyTarget);
+        // 교수PC 감독창에서 건 화면 잠금과 공지. 대상이 아니면 해제 상태를 보내 남은 잠금을 푼다.
+        response.put("classroomScreen", classroomScreenService.agentState(examGroup));
         response.put("teacherReset", !policyTarget && pc.getGroupId() != null && classroomGroupRepository
                 .findById(pc.getGroupId()).map(ClassroomGroup::isTeacherResetEnabled).orElse(false));
         aiActivityEventRepository.findByMacAddressAndLockActiveTrueOrderByObservedAtDesc(mac).stream()

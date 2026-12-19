@@ -33,7 +33,8 @@ class TeacherPanelControllerTest {
                 mock(com.example.backend.repository.ai.AiActivityEventRepository.class),
                 mock(com.example.backend.service.command.CommandLifecycleService.class),
                 mock(com.example.backend.service.audit.AuditService.class),
-                mock(com.example.backend.service.helpdesk.HelpDeskService.class));
+                mock(com.example.backend.service.helpdesk.HelpDeskService.class),
+                mock(com.example.backend.service.classroom.ClassroomScreenService.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
 
         controller.createScreen("token", new TeacherPanelController.ScreenRequest("AA:AA"), request);
@@ -63,7 +64,8 @@ class TeacherPanelControllerTest {
                 mock(AiLockReleaseService.class), mock(RemoteControlSessionService.class),
                 mock(com.example.backend.repository.ai.AiActivityEventRepository.class), commands,
                 mock(com.example.backend.service.audit.AuditService.class),
-                mock(com.example.backend.service.helpdesk.HelpDeskService.class));
+                mock(com.example.backend.service.helpdesk.HelpDeskService.class),
+                mock(com.example.backend.service.classroom.ClassroomScreenService.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
 
         controller.power("token", new TeacherPanelController.PowerRequest("reboot", "AA:AA"), request);
